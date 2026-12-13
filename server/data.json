@@ -1,0 +1,174 @@
+{
+  "user": [
+    {
+      "id": 1,
+      "name": "Hao",
+      "email": "hao@gmail.com",
+      "password": "123456",
+      "role": "user"
+    },
+    {
+      "id": 2,
+      "name": "admin",
+      "email": "admin@gmail.com",
+      "password": "123456",
+      "role": "admin"
+    },
+    {
+      "id": 3,
+      "name": "thanhha",
+      "email": "thanhha@gmail.com",
+      "password": "123457",
+      "role": "user",
+      "blockedDays": 30,
+      "blockedUntil": 1798859664625
+    },
+    {
+      "id": 1795009777265,
+      "name": "Bao4322",
+      "email": "bao23@gmail.com",
+      "password": "123456",
+      "role": "user"
+    }
+  ],
+  "products": [
+    {
+      "id": 1,
+      "name": "Cà Phê Socola",
+      "image": "https://i.pinimg.com/736x/7a/76/8a/7a768a501459db6cb481130fa63ee1bf.jpg",
+      "price": 45000,
+      "category": "Coffee",
+      "quantity": 27,
+      "description": "Cà phê có thêm socola và kem trắng"
+    },
+    {
+      "id": 2,
+      "name": "Cà Phê Đen",
+      "image": "https://i.pinimg.com/736x/fa/21/eb/fa21eb28c29f08f40bd7f44e9d21f27d.jpg",
+      "price": 20000,
+      "category": "Coffee",
+      "quantity": 10,
+      "description": " 'Nguyên Liệu: Cà Phê + Đá' Đắng như cái cách crush đối xử với bạn vậy"
+    },
+    {
+      "id": 3,
+      "name": "Trà Hồng Đào",
+      "image": "https://i.pinimg.com/1200x/2f/a3/22/2fa3220aa2f448e798998e8a34ce79e5.jpg",
+      "price": 45001,
+      "category": "Tea",
+      "quantity": 10,
+      "description": "Như cái tên nó vị đào hết"
+    },
+    {
+      "id": 4,
+      "name": "Trà Xanh Đậu Đỏ",
+      "image": "https://i.pinimg.com/736x/c8/38/a6/c838a67bfab01c94ff348e94f922c019.jpg",
+      "price": 45000,
+      "category": "Tea",
+      "quantity": 16,
+      "description": "Uống xong sẽ làm người thứ 3 (con trà xanh)"
+    },
+    {
+      "id": 5,
+      "name": "Trà Anh Đào",
+      "image": "https://i.pinimg.com/1200x/a6/74/bc/a674bc57c44c4d9836e5a8e369550392.jpg",
+      "price": 79000,
+      "category": "Tea",
+      "quantity": 30,
+      "description": "Trà Quả Mọng Anh Đào xuống xong sẽ bị khờ"
+    },
+    {
+      "id": 7,
+      "name": "Cà Phê Bạc Xỉu",
+      "image": "https://i.pinimg.com/736x/86/3b/6d/863b6d4ec8f5c55a3b001e22f18d2b58.jpg",
+      "price": 29000,
+      "category": "Coffee",
+      "quantity": 50,
+      "description": "Cà Phê Bạc Xỉu uống xong bị xỉu"
+    },
+    {
+      "id": 8,
+      "name": "Chai Tea",
+      "image": "https://www.starbucks.vn/media/y1hjuhzh/asset-chai-tea_tcm89-1367_w1024_n.jpg",
+      "price": 27000,
+      "category": "Tea",
+      "quantity": 7,
+      "description": "Uống như hạch"
+    },
+    {
+      "id": 9,
+      "name": "Trà Thạch Vải",
+      "image": "https://i.pinimg.com/736x/b6/c7/62/b6c7625684932f50229d6e08344505fd.jpg",
+      "price": 43000,
+      "category": "Tea",
+      "quantity": 14,
+      "description": "Uống thạch vải uống xong vả lắm rồi"
+    },
+    {
+      "id": 10,
+      "name": "Cà Phê Kem Trắng",
+      "image": "https://i.pinimg.com/736x/df/53/fe/df53fed7306bcc2946eb3264f08db2db.jpg",
+      "price": 35000,
+      "category": "Coffee",
+      "quantity": 11,
+      "description": "Béo ngậy hơn cả người yêu cũ"
+    },
+    {
+      "id": 11,
+      "name": "Cà Phê Hạnh Nhân",
+      "image": "https://i.pinimg.com/736x/73/77/2f/73772f21bf76699329f8fe9775c0e746.jpg",
+      "price": 35000,
+      "category": "Coffee",
+      "quantity": 18,
+      "description": "Uống xong quên nhân"
+    },
+    {
+      "id": 12,
+      "name": "Cà Phê Kem Sữa",
+      "image": "https://www.highlandscoffee.com.vn/vnt_upload/product/06_2023/thumbs/270_crop_HLC_New_logo_5.1_Products__PHINDI_KEM_SUA.jpg",
+      "price": 40000,
+      "category": "Coffee",
+      "quantity": 30,
+      "description": "Ngon hơn sữa bò"
+    },
+    {
+      "name": "Trà Sữa",
+      "image": "data:image/webp;base64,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",
+      "price": 30000,
+      "quantity": 5,
+      "category": "Tea",
+      "description": "HMMMMMMMMMMMMMMM",
+      "id": 13
+    },
+    {
+      "id": 14,
+      "name": "Trà Sữa Ô Long",
+      "image": "https://tocotocotea.com/wp-content/uploads/2023/11/z4925614515113_5bdf67d7e4b3ee98215ea11da9b303e9.jpg",
+      "price": 25000,
+      "category": "Tea",
+      "quantity": 30,
+      "description": "Mix giữa Ô Long và Trà Sữa"
+    },
+    {
+      "id": 15,
+      "name": "Trà Đen Macchiato",
+      "image": "https://product.hstatic.net/1000075078/product/tra-den-matchiato_430281_bf2d5faa6f5d4bceb00cc0fc5a9b7546_large.jpg",
+      "price": 55000,
+      "category": "Tea",
+      "quantity": 30,
+      "description": "Bia đấy không phải trà đâu"
+    }
+  ],
+  "categories": [
+    {
+      "id": 1,
+      "name": "Coffee",
+      "description": ""
+    },
+    {
+      "id": 2,
+      "name": "Tea",
+      "description": ""
+    }
+  ]
+}
