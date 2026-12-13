@@ -16,9 +16,58 @@ interface StoredUser {
 
 type Message = { type: "success" | "error"; text: string } | null;
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
-  user: "Thành viên",
+interface Address {
+  id: number;
+  fullName: string;
+  phone: string;
+  address: string;
+  isDefault: boolean;
+}
+
+// Thông tin đầy đủ của trang Profile (ngoài phần lưu trong phiên đăng nhập còn có số điện thoại, giới tính, địa chỉ)
+interface ProfileData extends StoredUser {
+  phone?: string;
+  gender?: string;
+  addresses?: Address[];
+}
+
+interface OrderItem {
+  productId?: number;
+  name: string;
+  image?: string;
+  price: number;
+  quantity: number;
+}
+
+interface Order {
+  id: number;
+  createdAt?: number | string;
+  status?: string;
+  items?: OrderItem[];
+  total?: number;
+}
+
+const GENDER_OPTIONS = [
+  { value: "male", label: "Nam" },
+  { value: "female", label: "Nữ" },
+  { value: "other", label: "Khác" },
+];
+
+const PHONE_REGEX = /^\+?[0-9][0-9\s.-]{7,14}$/;
+const MAX_ADDRESSES = 10;
+
+const ORDER_STATUS: Record<string, string> = {
+  pending: "Chờ xác nhận",
+  shipping: "Đang giao",
+  completed: "Hoàn thành",
+  cancelled: "Đã hủy",
+};
+
+const vndFormatter = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+
+const ACCOUNT_LABELS: Record<string, string> = {
+  admin: "Tài khoản quản trị",
+  user: "Tài khoản khách hàng",
 };
 
 /* ========== Hàm hỗ trợ ========== */
@@ -33,9 +82,11 @@ function getStoredUser(): StoredUser | null {
   }
 }
 
-function saveStoredUser(user: StoredUser): void {
+function saveStoredUser(user: ProfileData): void {
   try {
-    sessionStorage.setItem("user", JSON.stringify(user));
+    // Phiên đăng nhập chỉ giữ phần cần thiết, không lưu số điện thoại hay địa chỉ
+    const { id, name, email, role, image } = user;
+    sessionStorage.setItem("user", JSON.stringify({ id, name, email, role, image }));
   } catch {
     // sessionStorage bị chặn: bỏ qua
   }
@@ -207,6 +258,52 @@ const EyeOffIcon = (size = 18) =>
 const ArrowLeftIcon = (size = 18) =>
   icon(size, h("line", { key: 1, x1: 19, y1: 12, x2: 5, y2: 12 }), h("polyline", { key: 2, points: "12 19 5 12 12 5" }));
 
+const SparkleIcon = (size = 18) =>
+  icon(size, h("path", { key: 1, d: "M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z", fill: "currentColor" }));
+
+const PinIcon = (size = 22) =>
+  icon(size, h("path", { key: 1, d: "M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" }), h("circle", { key: 2, cx: 12, cy: 10, r: 3 }));
+
+const PhoneIcon = (size = 22) =>
+  icon(
+    size,
+    h("path", {
+      key: 1,
+      d: "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z",
+    })
+  );
+
+const ReceiptIcon = (size = 22) =>
+  icon(
+    size,
+    h("path", { key: 1, d: "M4 2v20l3-2 3 2 3-2 3 2 3-2V2l-3 2-3-2-3 2-3-2-3 2z" }),
+    h("line", { key: 2, x1: 8, y1: 9, x2: 16, y2: 9 }),
+    h("line", { key: 3, x1: 8, y1: 13, x2: 14, y2: 13 })
+  );
+
+const PackageIcon = (size = 22) =>
+  icon(
+    size,
+    h("path", { key: 1, d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" }),
+    h("polyline", { key: 2, points: "3.27 6.96 12 12.01 20.73 6.96" }),
+    h("line", { key: 3, x1: 12, y1: 22.08, x2: 12, y2: 12 })
+  );
+
+const PlusIcon = (size = 18) =>
+  icon(size, h("line", { key: 1, x1: 12, y1: 5, x2: 12, y2: 19 }), h("line", { key: 2, x1: 5, y1: 12, x2: 19, y2: 12 }));
+
+const EditIcon = (size = 18) =>
+  icon(size, h("path", { key: 1, d: "M12 20h9" }), h("path", { key: 2, d: "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }));
+
+const TrashIcon = (size = 18) =>
+  icon(
+    size,
+    h("polyline", { key: 1, points: "3 6 5 6 21 6" }),
+    h("path", { key: 2, d: "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" })
+  );
+
+const CheckIcon = (size = 18) => icon(size, h("polyline", { key: 1, points: "20 6 9 17 4 12" }));
+
 // Nhân vật ly trà sữa (cùng nhân vật với trang Home), nắp ly màu caramel để nổi trên nền tối
 const PfMascot = () =>
   h(
@@ -274,6 +371,73 @@ const ART_SVG = `<svg viewBox="0 0 520 460" aria-hidden="true" focusable="false"
     <path class="pf-steam" style="--s:2" d="M244 230c-14-18 14-32 0-52"/>
   </g>
 </svg>`;
+
+// Hộp thoại có nền mờ: nhấn Esc hoặc bấm ra ngoài để đóng, Tab chỉ xoay vòng trong hộp
+function Modal(props: { labelId: string; onClose: () => void; children?: React.ReactNode }): React.ReactElement {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(props.onClose);
+  closeRef.current = props.onClose;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previous = document.activeElement as HTMLElement | null;
+
+    const focusables = () =>
+      Array.from(dialog?.querySelectorAll<HTMLElement>("input, select, button, [href]") ?? []).filter(
+        (el) => !el.hasAttribute("disabled")
+      );
+
+    const items = focusables();
+    (items.find((el) => el.dataset.autofocus !== undefined) ?? items[0])?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeRef.current();
+        return;
+      }
+
+      if (e.key !== "Tab") {
+        return;
+      }
+
+      const list = focusables();
+      if (list.length === 0) {
+        return;
+      }
+
+      const first = list[0];
+      const last = list[list.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus();
+    };
+  }, []);
+
+  return h(
+    "div",
+    {
+      className: "pf-overlay",
+      onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
+        if (e.target === e.currentTarget) {
+          props.onClose();
+        }
+      },
+    },
+    h("div", { ref: dialogRef, className: "pf-dialog", role: "dialog", "aria-modal": true, "aria-labelledby": props.labelId }, props.children)
+  );
+}
 
 const styles = `
   @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@700;900&display=swap');
@@ -366,50 +530,6 @@ const styles = `
     margin: 0 auto;
   }
 
-  /* ----- Phần đầu: ảnh đại diện + tên ----- */
-  .pf-hero {
-    position: relative;
-    overflow: hidden;
-    padding: 48px;
-    border-radius: 32px;
-    background:
-      radial-gradient(520px 320px at 85% 10%, rgba(201, 129, 74, 0.42), transparent 62%),
-      linear-gradient(135deg, #2b1a12, #5a3825);
-    box-shadow: 0 30px 70px -30px rgba(43, 26, 18, 0.6);
-    color: #fbf5ec;
-    animation: pf-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  .pf-hero-art {
-    position: absolute;
-    right: -10px;
-    bottom: -34px;
-    width: min(44%, 420px);
-    pointer-events: none;
-  }
-
-  .pf-hero-art svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-  }
-
-  .pf-hero-body {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 36px;
-  }
-
-  .pf-avatar-wrap {
-    position: relative;
-    flex-shrink: 0;
-    width: 156px;
-    height: 156px;
-  }
-
   .pf-ring {
     position: absolute;
     inset: -7px;
@@ -440,57 +560,6 @@ const styles = `
     font-weight: 900;
   }
 
-  .pf-eyebrow {
-    color: #e0b98f;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-  }
-
-  .pf-name {
-    margin: 6px 0 4px;
-    color: #fff;
-    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
-    font-size: clamp(32px, 5vw, 54px);
-    font-weight: 900;
-    line-height: 1.05;
-    overflow-wrap: anywhere;
-  }
-
-  .pf-email {
-    margin: 0 0 16px;
-    color: rgba(251, 245, 236, 0.82);
-    font-size: 15px;
-    overflow-wrap: anywhere;
-  }
-
-  .pf-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .pf-chip {
-    padding: 5px 14px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-  }
-
-  /* ----- Các ô thông tin: mỗi ô một trường riêng ----- */
-  .pf-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-    margin-top: 24px;
-  }
-
   .pf-card {
     position: relative;
     display: flex;
@@ -510,15 +579,6 @@ const styles = `
   .pf-card:focus-within {
     transform: translateY(-4px);
     box-shadow: 0 24px 44px -22px rgba(43, 26, 18, 0.55);
-  }
-
-  .pf-card.image {
-    grid-row: span 2;
-    background: linear-gradient(160deg, #fff3e3, #f1dfcb);
-  }
-
-  .pf-card.name {
-    background: linear-gradient(160deg, #fffaf2, #f6e6cf);
   }
 
   .pf-card.email {
@@ -559,12 +619,6 @@ const styles = `
 
   .pf-card.email .pf-card-badge {
     background: #2f6f4f;
-  }
-
-  .pf-card.image .pf-card-badge,
-  .pf-card.password .pf-card-badge {
-    background: #c9814a;
-    color: #2b1a12;
   }
 
   .pf-card-title {
@@ -687,47 +741,8 @@ const styles = `
     outline-color: #e0b98f;
   }
 
-  /* ----- Ô ảnh đại diện ----- */
-  .pf-preview {
-    position: relative;
-    align-self: center;
-    width: 170px;
-    height: 170px;
-    margin: 6px 0;
-  }
-
-  .pf-preview .pf-ring {
-    inset: -6px;
-  }
-
-  .pf-preview .pf-avatar {
-    border-color: #f1dfcb;
-    background: #f1dfcb;
-  }
-
-  .pf-preview .pf-avatar-fallback {
-    font-size: 68px;
-  }
-
   .pf-file-input {
     display: none;
-  }
-
-  .pf-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-  }
-
-  .pf-url-row {
-    display: flex;
-    gap: 10px;
-  }
-
-  .pf-url-row .pf-input {
-    flex: 1;
-    min-width: 0;
   }
 
   /* ----- Thanh đo độ mạnh mật khẩu ----- */
@@ -978,6 +993,937 @@ const styles = `
       opacity: 0.35;
     }
   }
+  /* ===== Giao diện mới: banner, tóm tắt, bố cục hai cột ===== */
+  .pf-banner {
+    position: relative;
+    overflow: hidden;
+    padding: 46px 52px;
+    border-radius: 32px;
+    background:
+      radial-gradient(520px 320px at 85% 10%, rgba(201, 129, 74, 0.42), transparent 62%),
+      linear-gradient(135deg, #2b1a12, #5a3825);
+    box-shadow: 0 30px 70px -30px rgba(43, 26, 18, 0.6);
+    color: #fbf5ec;
+    animation: pf-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .pf-banner-copy {
+    position: relative;
+    z-index: 1;
+  }
+
+  .pf-banner-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #e0b98f;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+
+  .pf-banner-title {
+    margin: 12px 0 10px;
+    color: #fff;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: clamp(34px, 5.4vw, 60px);
+    font-weight: 900;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-spark {
+    display: inline-block;
+    margin-left: 12px;
+    color: #c9814a;
+    vertical-align: middle;
+    animation: pf-twinkle 3s ease-in-out infinite;
+  }
+
+  .pf-banner-sub {
+    max-width: 440px;
+    margin: 0;
+    color: rgba(251, 245, 236, 0.82);
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .pf-banner-art {
+    position: absolute;
+    top: 50%;
+    right: 44px;
+    width: min(34%, 320px);
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .pf-banner-art svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .pf-orbit {
+    position: absolute;
+    border: 1px solid rgba(201, 129, 74, 0.5);
+    border-radius: 50%;
+  }
+
+  .pf-orbit.one {
+    inset: -8% -12%;
+    transform: rotate(-16deg);
+  }
+
+  .pf-orbit.two {
+    inset: 6% 0;
+    border-color: rgba(124, 193, 143, 0.4);
+    transform: rotate(12deg);
+  }
+
+  .pf-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px 28px;
+    margin-top: 20px;
+    padding: 24px 28px;
+    border: 1px solid rgba(43, 26, 18, 0.07);
+    border-radius: 28px;
+    background: #fffaf2;
+    box-shadow: 0 14px 34px -20px rgba(43, 26, 18, 0.45);
+    animation: pf-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.15s backwards;
+  }
+
+  .pf-who {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    min-width: 0;
+  }
+
+  .pf-me {
+    position: relative;
+    flex-shrink: 0;
+    width: 92px;
+    height: 92px;
+  }
+
+  .pf-me .pf-avatar {
+    border-color: #fffaf2;
+    background: #fffaf2;
+  }
+
+  .pf-me .pf-avatar-fallback {
+    background: #c9814a;
+    font-size: 40px;
+  }
+
+  .pf-online {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    z-index: 2;
+    width: 18px;
+    height: 18px;
+    border: 3px solid #fffaf2;
+    border-radius: 50%;
+    background: #3fae7a;
+  }
+
+  .pf-who-eyebrow {
+    color: #a8642f;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .pf-who-name {
+    margin: 4px 0 6px;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-who-mail {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    color: #7a6a5e;
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #f1dfcb;
+    color: #6b3f1d;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .pf-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pf-stat {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px 12px 14px;
+    border: 1px solid rgba(43, 26, 18, 0.1);
+    border-radius: 18px;
+    background: #fbf3e6;
+  }
+
+  .pf-stat-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: #2b1a12;
+    color: #fbf5ec;
+  }
+
+  .pf-stat small {
+    display: block;
+    color: #7a6a5e;
+    font-size: 12px;
+  }
+
+  .pf-stat strong {
+    font-size: 15px;
+  }
+
+  .pf-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 20px;
+    margin-top: 20px;
+  }
+
+  .pf-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  .pf-section-title {
+    margin: 40px 0 16px;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 28px;
+    font-weight: 900;
+  }
+
+  .pf-security {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 20px;
+  }
+
+  .pf-security .pf-card.password {
+    grid-column: auto;
+  }
+
+  .pf-card.personal {
+    background: linear-gradient(160deg, #fffaf2, #f6e6cf);
+  }
+
+  .pf-card.address {
+    background: linear-gradient(160deg, #fffaf2, #f9eddc);
+  }
+
+  .pf-card.orders {
+    background: linear-gradient(160deg, #fffaf2, #e4efe0);
+  }
+
+  .pf-card.address .pf-card-badge,
+  .pf-card.personal .pf-card-badge {
+    background: #2b1a12;
+  }
+
+  .pf-card.orders .pf-card-badge {
+    background: #2f6f4f;
+  }
+
+  .pf-card-head > div {
+    min-width: 0;
+  }
+
+  .pf-card-head .pf-add-btn {
+    margin-left: auto;
+  }
+
+  .pf-icon-left {
+    position: absolute;
+    top: 50%;
+    left: 14px;
+    color: #7a6a5e;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .pf-input.has-icon {
+    padding-left: 44px;
+  }
+
+  textarea.pf-input {
+    min-height: 84px;
+    resize: vertical;
+  }
+
+  /* ----- Ô thông tin cá nhân ----- */
+  .pf-avatar-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    border: 1px solid rgba(43, 26, 18, 0.1);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.55);
+  }
+
+  .pf-avatar-sm {
+    position: relative;
+    flex-shrink: 0;
+    width: 68px;
+    height: 68px;
+  }
+
+  .pf-avatar-sm .pf-ring {
+    inset: -4px;
+  }
+
+  .pf-avatar-sm .pf-avatar {
+    border-width: 3px;
+    border-color: #f6e6cf;
+    background: #f6e6cf;
+  }
+
+  .pf-avatar-sm .pf-avatar-fallback {
+    background: #c9814a;
+    font-size: 30px;
+  }
+
+  .pf-avatar-info {
+    min-width: 0;
+  }
+
+  .pf-avatar-info strong {
+    display: block;
+    font-size: 15px;
+  }
+
+  .pf-avatar-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .pf-chip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 1.5px solid rgba(43, 26, 18, 0.3);
+    border-radius: 999px;
+    background: transparent;
+    color: #2b1a12;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .pf-chip-btn:hover:not(:disabled) {
+    background: #2b1a12;
+    color: #fbf5ec;
+  }
+
+  .pf-chip-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .pf-url-row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .pf-url-row .pf-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pf-readonly {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: rgba(43, 26, 18, 0.05);
+  }
+
+  .pf-readonly-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: #fffaf2;
+    color: #2b1a12;
+  }
+
+  .pf-readonly small {
+    display: block;
+    color: #7a6a5e;
+    font-size: 12px;
+  }
+
+  .pf-readonly strong {
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .pf-fieldset legend {
+    margin-bottom: 8px;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .pf-seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pf-seg label {
+    position: relative;
+  }
+
+  .pf-seg input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .pf-seg span {
+    display: block;
+    padding: 10px 24px;
+    border: 1.5px solid rgba(43, 26, 18, 0.2);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+  }
+
+  .pf-seg input:checked + span {
+    border-color: #2b1a12;
+    background: #2b1a12;
+    color: #fbf5ec;
+  }
+
+  .pf-seg input:focus-visible + span {
+    outline: 2px solid #a8642f;
+    outline-offset: 2px;
+  }
+
+  /* ----- Ô địa chỉ và đơn hàng ----- */
+  .pf-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: none;
+    border-radius: 999px;
+    background: #c9814a;
+    color: #2b1a12;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+  }
+
+  .pf-add-btn:hover:not(:disabled) {
+    background: #e0a06b;
+    transform: translateY(-1px);
+  }
+
+  .pf-add-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .pf-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pf-address {
+    padding: 16px;
+    border: 1px solid rgba(43, 26, 18, 0.1);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  .pf-address-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .pf-address-pin {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: #2b1a12;
+    color: #fbf5ec;
+  }
+
+  .pf-address-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pf-address-name {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .pf-address-phone {
+    margin: 2px 0 0;
+    color: #7a6a5e;
+    font-size: 13.5px;
+  }
+
+  .pf-address-text {
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-badge-default {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e4efe0;
+    color: #1f4d37;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .pf-address-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 14px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(43, 26, 18, 0.1);
+  }
+
+  .pf-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: #a8642f;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .pf-link-btn:hover {
+    background: rgba(43, 26, 18, 0.06);
+  }
+
+  .pf-link-btn.danger {
+    color: #b3261e;
+  }
+
+  .pf-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 24px 12px;
+    color: #7a6a5e;
+    text-align: center;
+  }
+
+  .pf-empty strong {
+    color: #2b1a12;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 18px;
+  }
+
+  .pf-empty p {
+    max-width: 300px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .pf-order {
+    overflow: hidden;
+    border: 1px solid rgba(43, 26, 18, 0.1);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.75);
+  }
+
+  .pf-order-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 16px;
+    background: rgba(43, 26, 18, 0.04);
+  }
+
+  .pf-order-code {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+
+  .pf-order-date {
+    margin: 2px 0 0;
+    color: #7a6a5e;
+    font-size: 12.5px;
+  }
+
+  .pf-status {
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .pf-status.pending {
+    background: #fdecc8;
+    color: #7a4b00;
+  }
+
+  .pf-status.shipping {
+    background: #d9ecf2;
+    color: #14485c;
+  }
+
+  .pf-status.completed {
+    background: #e4efe0;
+    color: #1f4d37;
+  }
+
+  .pf-status.cancelled {
+    background: #fbe3df;
+    color: #8f2418;
+  }
+
+  .pf-status.other {
+    background: #ece8e3;
+    color: #5b5148;
+  }
+
+  .pf-order-items {
+    margin: 0;
+    padding: 10px 16px;
+    list-style: none;
+  }
+
+  .pf-order-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+  }
+
+  .pf-order-thumb {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: #f3e8d8;
+    object-fit: cover;
+  }
+
+  .pf-order-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pf-order-qty {
+    color: #7a6a5e;
+    font-size: 13px;
+  }
+
+  .pf-order-price {
+    color: #a8642f;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .pf-order-more {
+    margin: 0;
+    padding: 0 16px 8px;
+    color: #7a6a5e;
+    font-size: 13px;
+  }
+
+  .pf-order-foot {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-top: 1px solid rgba(43, 26, 18, 0.08);
+    font-size: 14px;
+  }
+
+  .pf-order-total {
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    font-weight: 900;
+  }
+
+  .pf-more-btn {
+    align-self: center;
+  }
+
+  /* ----- Hộp thoại (thêm / sửa địa chỉ, xác nhận xóa) ----- */
+  .pf-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(43, 26, 18, 0.55);
+    backdrop-filter: blur(3px);
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+    animation: pf-fade 0.2s ease-out;
+  }
+
+  .pf-dialog {
+    width: min(480px, 100%);
+    max-height: calc(100vh - 40px);
+    padding: 28px;
+    overflow-y: auto;
+    border-radius: 22px;
+    background: #fffaf2;
+    color: #2b1a12;
+    box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.5);
+    animation: pf-pop 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .pf-dialog h2 {
+    margin: 0 0 6px;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 24px;
+    font-weight: 900;
+    line-height: 1.2;
+  }
+
+  .pf-dialog-sub {
+    margin: 0 0 18px;
+    color: #7a6a5e;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .pf-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .pf-form-error {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fbe3df;
+    color: #8f2418;
+    font-size: 14px;
+  }
+
+  .pf-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .pf-check input {
+    width: 18px;
+    height: 18px;
+    accent-color: #2b1a12;
+  }
+
+  .pf-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .pf-cancel,
+  .pf-confirm {
+    padding: 10px 22px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .pf-cancel {
+    border: 1.5px solid rgba(43, 26, 18, 0.3);
+    background: transparent;
+    color: #2b1a12;
+  }
+
+  .pf-cancel:hover {
+    background: #f3e8d8;
+  }
+
+  .pf-confirm {
+    border: none;
+    background: #2b1a12;
+    color: #fbf5ec;
+  }
+
+  .pf-confirm:hover:not(:disabled) {
+    background: #a8642f;
+  }
+
+  .pf-confirm.danger {
+    background: #d32f2f;
+  }
+
+  .pf-confirm.danger:hover:not(:disabled) {
+    background: #b71c1c;
+  }
+
+  .pf-confirm:disabled {
+    background: #8d8177;
+    cursor: not-allowed;
+  }
+
+  .pf-overlay button:focus-visible,
+  .pf-overlay input:focus-visible,
+  .pf-overlay textarea:focus-visible {
+    outline: 2px solid #a8642f;
+    outline-offset: 2px;
+  }
+
+  @keyframes pf-twinkle {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+    50% {
+      opacity: 0.6;
+      transform: scale(0.82) rotate(18deg);
+    }
+  }
+
+  @keyframes pf-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes pf-pop {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* ----- Màn hình hẹp ----- */
+  @media (max-width: 960px) {
+    .pf-layout,
+    .pf-security {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pf-banner {
+      padding: 32px 24px;
+    }
+
+    .pf-banner-art {
+      opacity: 0.28;
+    }
+  }
 
   @media (max-width: 600px) {
     .pf-page {
@@ -988,26 +1934,48 @@ const styles = `
       padding: 22px;
     }
 
+    .pf-banner-art {
+      display: none;
+    }
+
+    .pf-summary {
+      padding: 20px;
+    }
+
+    .pf-who {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
     .pf-fields.two {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pf-avatar-row {
+      align-items: flex-start;
+      flex-direction: column;
     }
 
     .pf-url-row {
       flex-direction: column;
     }
 
-    .pf-hero-art {
-      display: none;
+    .pf-card-head {
+      flex-wrap: wrap;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pf-hero,
+    .pf-banner,
+    .pf-summary,
     .pf-card,
     .pf-ring,
+    .pf-spark,
     .pf-steam,
     .pf-float,
-    .pf-cup {
+    .pf-cup,
+    .pf-overlay,
+    .pf-dialog {
       animation: none;
     }
 
@@ -1017,7 +1985,8 @@ const styles = `
 
     .pf-card,
     .pf-brand svg,
-    .pf-meter span {
+    .pf-meter span,
+    .pf-add-btn {
       transition: none;
     }
 
@@ -1047,28 +2016,34 @@ function PfAvatar(props: { name: string; image?: string }): React.ReactElement {
 function TextField(props: {
   id: string;
   label: string;
-  type: "text" | "email";
+  type: "text" | "email" | "tel";
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   autoComplete: string;
   hint?: string;
+  icon?: React.ReactElement;
 }): React.ReactElement {
-  const { id, label, type, value, onChange, placeholder, autoComplete, hint } = props;
+  const { id, label, type, value, onChange, placeholder, autoComplete, hint, icon } = props;
 
   return h(
     "div",
     { className: "pf-field" },
     h("label", { htmlFor: id }, label),
-    h("input", {
-      id,
-      className: "pf-input",
-      type,
-      value,
-      placeholder,
-      autoComplete,
-      onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value),
-    }),
+    h(
+      "div",
+      { className: "pf-input-wrap" },
+      icon ? h("span", { className: "pf-icon-left", "aria-hidden": true }, icon) : null,
+      h("input", {
+        id,
+        className: icon ? "pf-input has-icon" : "pf-input",
+        type,
+        value,
+        placeholder,
+        autoComplete,
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value),
+      })
+    ),
     hint ? h("p", { className: "pf-hint" }, hint) : null
   );
 }
@@ -1116,35 +2091,42 @@ function PasswordInput(props: {
   );
 }
 
-// Khung của mỗi ô: là một form riêng, có tiêu đề, biểu tượng chìm trang trí và nút lưu riêng
+// Khung của mỗi ô: có tiêu đề, biểu tượng chìm trang trí. Có onSubmit thì là một form riêng với nút lưu riêng
 function Card(props: {
-  tone: "image" | "name" | "email" | "password";
+  tone: "personal" | "address" | "orders" | "email" | "password";
   index: number;
   id: string;
   title: string;
   desc: string;
   badge: React.ReactElement;
   mark: React.ReactElement;
-  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  action?: React.ReactNode;
+  onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void;
   children?: React.ReactNode;
 }): React.ReactElement {
-  const { tone, index, id, title, desc, badge, mark, onSubmit, children } = props;
+  const { tone, index, id, title, desc, badge, mark, action, onSubmit, children } = props;
+
+  const attributes: Record<string, unknown> = {
+    className: `pf-card ${tone}`,
+    style: { "--i": index } as React.CSSProperties,
+    "aria-labelledby": id,
+  };
+
+  if (onSubmit) {
+    attributes.noValidate = true;
+    attributes.onSubmit = onSubmit;
+  }
 
   return h(
-    "form",
-    {
-      className: `pf-card ${tone}`,
-      style: { "--i": index } as React.CSSProperties,
-      "aria-labelledby": id,
-      noValidate: true,
-      onSubmit,
-    },
+    onSubmit ? "form" : "section",
+    attributes,
     h("span", { className: "pf-card-mark", "aria-hidden": true }, mark),
     h(
       "div",
       { className: "pf-card-head" },
       h("span", { className: "pf-card-badge" }, badge),
-      h("div", null, h("h2", { id, className: "pf-card-title" }, title), h("p", { className: "pf-card-desc" }, desc))
+      h("div", null, h("h2", { id, className: "pf-card-title" }, title), h("p", { className: "pf-card-desc" }, desc)),
+      action
     ),
     children
   );
@@ -1162,23 +2144,32 @@ function CardFoot(props: { message: Message; saving: boolean; dirty: boolean; la
   );
 }
 
-/* ========== Bốn ô chỉnh sửa ========== */
+/* ========== Các ô thông tin ========== */
 
-type CardProps = { user: StoredUser; index: number; onUpdated: (user: StoredUser) => void };
+type CardProps = { user: ProfileData; index: number; onUpdated: (user: ProfileData) => void };
 
-// Ô 1: ảnh đại diện (chọn ảnh từ máy hoặc dán liên kết)
-function ImageCard(props: CardProps): React.ReactElement {
+// Ô Thông tin cá nhân: ảnh đại diện, họ tên, số điện thoại, giới tính (cùng một form, một nút lưu)
+function PersonalCard(props: CardProps): React.ReactElement {
   const { user, index, onUpdated } = props;
+  const [name, setName] = useState<string>(user.name);
+  const [phone, setPhone] = useState<string>(user.phone ?? "");
+  const [gender, setGender] = useState<string>(user.gender ?? "");
   const [draft, setDraft] = useState<string>(user.image ?? "");
   const [url, setUrl] = useState<string>("");
+  const [showUrl, setShowUrl] = useState<boolean>(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const saver = useSaver();
 
-  useEffect(() => {
-    setDraft(user.image ?? "");
-  }, [user.image]);
+  useEffect(() => setName(user.name), [user.name]);
+  useEffect(() => setPhone(user.phone ?? ""), [user.phone]);
+  useEffect(() => setGender(user.gender ?? ""), [user.gender]);
+  useEffect(() => setDraft(user.image ?? ""), [user.image]);
 
-  const dirty = draft !== (user.image ?? "");
+  const dirty =
+    name.trim() !== user.name ||
+    phone.trim() !== (user.phone ?? "") ||
+    gender !== (user.gender ?? "") ||
+    draft !== (user.image ?? "");
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1206,118 +2197,549 @@ function ImageCard(props: CardProps): React.ReactElement {
 
     setDraft(value);
     setUrl("");
+    setShowUrl(false);
     saver.setMessage(null);
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    saver.run(async () => {
-      const result = await api<{ user: StoredUser }>("/api/profile", { method: "PUT", body: { image: draft } });
-      onUpdated(result.user);
-      return draft ? "Đã cập nhật ảnh đại diện." : "Đã xóa ảnh đại diện.";
-    });
-  };
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
 
-  return h(
-    Card,
-    {
-      tone: "image",
-      index,
-      id: "pf-image-title",
-      title: "Ảnh đại diện",
-      desc: "Hiển thị ở trang chủ cạnh tên của bạn.",
-      badge: CameraIcon(),
-      mark: CameraIcon(150),
-      onSubmit: handleSubmit,
-    },
-    h("div", { className: "pf-preview" }, h("span", { className: "pf-ring" }), h(PfAvatar, { name: user.name, image: draft })),
-    h("input", { ref: fileRef, className: "pf-file-input", type: "file", accept: "image/*", tabIndex: -1, "aria-hidden": true, onChange: handleFile }),
-    h(
-      "div",
-      { className: "pf-actions" },
-      h("button", { className: "pf-ghost", type: "button", onClick: () => fileRef.current?.click() }, CameraIcon(18), "Chọn ảnh từ máy"),
-      h("button", { className: "pf-ghost", type: "button", disabled: draft === "", onClick: () => setDraft("") }, "Xóa ảnh")
-    ),
-    h(
-      "div",
-      { className: "pf-field" },
-      h("label", { htmlFor: "pf-image-url" }, "Hoặc dùng liên kết ảnh"),
-      h(
-        "div",
-        { className: "pf-url-row" },
-        h("input", {
-          id: "pf-image-url",
-          className: "pf-input",
-          type: "text",
-          value: url,
-          placeholder: "https://...",
-          autoComplete: "off",
-          onChange: (e: React.ChangeEvent<HTMLInputElement>) => setUrl(e.target.value),
-        }),
-        h("button", { className: "pf-ghost", type: "button", disabled: url.trim() === "", onClick: handleUseUrl }, "Dùng")
-      ),
-      h("p", { className: "pf-hint" }, "Ảnh chọn từ máy sẽ được cắt vuông và thu nhỏ. Nhớ bấm “Lưu thay đổi” để áp dụng.")
-    ),
-    h(CardFoot, { message: saver.message, saving: saver.saving, dirty, label: "Lưu ảnh" })
-  );
-}
-
-// Ô 2: họ và tên
-function NameCard(props: CardProps): React.ReactElement {
-  const { user, index, onUpdated } = props;
-  const [name, setName] = useState<string>(user.name);
-  const saver = useSaver();
-
-  useEffect(() => {
-    setName(user.name);
-  }, [user.name]);
-
-  const dirty = name.trim() !== user.name;
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const trimmed = name.trim();
-
-    if (!trimmed) {
+    if (!trimmedName) {
       saver.setMessage({ type: "error", text: "Vui lòng nhập họ tên!" });
       return;
     }
 
-    if (trimmed.length > 60) {
+    if (trimmedName.length > 60) {
       saver.setMessage({ type: "error", text: "Họ tên tối đa 60 ký tự!" });
       return;
     }
 
+    if (trimmedPhone && !PHONE_REGEX.test(trimmedPhone)) {
+      saver.setMessage({ type: "error", text: "Số điện thoại không hợp lệ!" });
+      return;
+    }
+
+    // Chỉ gửi những trường đã thay đổi
+    const body: Record<string, unknown> = {};
+    if (trimmedName !== user.name) body.name = trimmedName;
+    if (trimmedPhone !== (user.phone ?? "")) body.phone = trimmedPhone;
+    if (gender !== (user.gender ?? "")) body.gender = gender;
+    if (draft !== (user.image ?? "")) body.image = draft;
+
     saver.run(async () => {
-      const result = await api<{ user: StoredUser }>("/api/profile", { method: "PUT", body: { name: trimmed } });
+      const result = await api<{ user: ProfileData }>("/api/profile", { method: "PUT", body });
       onUpdated(result.user);
-      return "Đã cập nhật họ tên.";
+      return "Đã lưu thông tin cá nhân.";
     });
   };
 
   return h(
     Card,
     {
-      tone: "name",
+      tone: "personal",
       index,
-      id: "pf-name-title",
-      title: "Họ và tên",
-      desc: "Tên hiển thị của bạn trên trang web.",
+      id: "pf-personal-title",
+      title: "Thông tin cá nhân",
+      desc: "Cập nhật thông tin liên hệ của bạn.",
       badge: UserIcon(),
       mark: UserIcon(150),
       onSubmit: handleSubmit,
     },
+
+    // Ảnh đại diện
     h(
       "div",
-      { className: "pf-fields" },
-      h(TextField, { id: "pf-name", label: "Họ và tên", type: "text", value: name, onChange: setName, placeholder: "Nguyễn Văn A", autoComplete: "name" })
+      { className: "pf-avatar-row" },
+      h("div", { className: "pf-avatar-sm" }, h("span", { className: "pf-ring" }), h(PfAvatar, { name: user.name, image: draft })),
+      h(
+        "div",
+        { className: "pf-avatar-info" },
+        h("strong", null, "Ảnh đại diện"),
+        h("small", { className: "pf-hint" }, "JPG, PNG, WEBP hoặc GIF · tối đa 5 MB"),
+        h(
+          "div",
+          { className: "pf-avatar-btns" },
+          h("button", { className: "pf-chip-btn", type: "button", onClick: () => fileRef.current?.click() }, EditIcon(14), "Thay đổi ảnh"),
+          h("button", { className: "pf-chip-btn", type: "button", disabled: draft === "", onClick: () => setDraft("") }, "Xóa ảnh"),
+          h("button", { className: "pf-chip-btn", type: "button", "aria-expanded": showUrl, onClick: () => setShowUrl((open) => !open) }, "Dùng liên kết")
+        )
+      )
     ),
+    h("input", {
+      ref: fileRef,
+      className: "pf-file-input",
+      type: "file",
+      accept: "image/jpeg,image/png,image/webp,image/gif",
+      tabIndex: -1,
+      "aria-hidden": true,
+      onChange: handleFile,
+    }),
+    showUrl
+      ? h(
+          "div",
+          { className: "pf-field" },
+          h("label", { htmlFor: "pf-image-url" }, "Liên kết ảnh"),
+          h(
+            "div",
+            { className: "pf-url-row" },
+            h("input", {
+              id: "pf-image-url",
+              className: "pf-input",
+              type: "text",
+              value: url,
+              placeholder: "https://...",
+              autoComplete: "off",
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setUrl(e.target.value),
+            }),
+            h("button", { className: "pf-chip-btn", type: "button", disabled: url.trim() === "", onClick: handleUseUrl }, "Dùng")
+          )
+        )
+      : null,
+
+    // Email đăng nhập (chỉ xem, đổi email ở mục Bảo mật bên dưới)
+    h(
+      "div",
+      { className: "pf-readonly" },
+      h("span", { className: "pf-readonly-icon", "aria-hidden": true }, MailIcon(18)),
+      h("div", null, h("small", null, "Email đăng nhập (đổi ở mục Bảo mật)"), h("strong", null, user.email))
+    ),
+
+    // Họ tên + số điện thoại
+    h(
+      "div",
+      { className: "pf-fields two" },
+      h(TextField, { id: "pf-name", label: "Họ và tên", type: "text", value: name, onChange: setName, placeholder: "Nguyễn Văn A", autoComplete: "name", icon: UserIcon(18) }),
+      h(TextField, { id: "pf-phone", label: "Số điện thoại", type: "tel", value: phone, onChange: setPhone, placeholder: "0901 234 567", autoComplete: "tel", icon: PhoneIcon(18) })
+    ),
+
+    // Giới tính
+    h(
+      "fieldset",
+      { className: "pf-fieldset" },
+      h("legend", null, "Giới tính"),
+      h(
+        "div",
+        { className: "pf-seg" },
+        ...GENDER_OPTIONS.map((option) =>
+          h(
+            "label",
+            { key: option.value },
+            h("input", {
+              type: "radio",
+              name: "pf-gender",
+              value: option.value,
+              checked: gender === option.value,
+              onChange: () => setGender(option.value),
+            }),
+            h("span", null, option.label)
+          )
+        )
+      )
+    ),
+
     h(CardFoot, { message: saver.message, saving: saver.saving, dirty })
   );
 }
 
-// Ô 3: email (đổi email phải nhập mật khẩu hiện tại để xác nhận)
+/* ========== Địa chỉ nhận hàng ========== */
+
+// Form thêm / sửa địa chỉ
+function AddressModal(props: {
+  editing: Address | null;
+  isFirst: boolean;
+  onClose: () => void;
+  onSaved: (addresses: Address[], message: string) => void;
+}): React.ReactElement {
+  const { editing, isFirst, onClose, onSaved } = props;
+
+  const [fullName, setFullName] = useState<string>(editing?.fullName ?? "");
+  const [phone, setPhone] = useState<string>(editing?.phone ?? "");
+  const [address, setAddress] = useState<string>(editing?.address ?? "");
+  const [isDefault, setIsDefault] = useState<boolean>(editing?.isDefault ?? isFirst);
+  const [error, setError] = useState<string>("");
+  const [saving, setSaving] = useState<boolean>(false);
+
+  // Địa chỉ đầu tiên hoặc địa chỉ đang là mặc định thì không bỏ chọn được
+  const defaultLocked = isFirst || editing?.isDefault === true;
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError("");
+
+    const body = { fullName: fullName.trim(), phone: phone.trim(), address: address.trim(), isDefault };
+
+    if (!body.fullName) {
+      setError("Vui lòng nhập họ tên người nhận!");
+      return;
+    }
+
+    if (!PHONE_REGEX.test(body.phone)) {
+      setError("Số điện thoại không hợp lệ!");
+      return;
+    }
+
+    if (!body.address) {
+      setError("Vui lòng nhập địa chỉ nhận hàng!");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const result = editing
+        ? await api<{ addresses: Address[] }>(`/api/profile/addresses/${editing.id}`, { method: "PUT", body })
+        : await api<{ addresses: Address[] }>("/api/profile/addresses", { method: "POST", body });
+
+      onSaved(result.addresses, editing ? "Đã cập nhật địa chỉ." : "Đã thêm địa chỉ mới.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ!");
+      setSaving(false);
+    }
+  };
+
+  return h(
+    Modal,
+    { labelId: "pf-address-title", onClose },
+    h("h2", { id: "pf-address-title" }, editing ? "Sửa địa chỉ" : "Thêm địa chỉ"),
+    h("p", { className: "pf-dialog-sub" }, "Thông tin người nhận sẽ được dùng khi bạn đặt hàng."),
+    h(
+      "form",
+      { className: "pf-form", onSubmit: handleSubmit },
+      h(TextField, { id: "pf-ad-name", label: "Họ tên người nhận", type: "text", value: fullName, onChange: setFullName, placeholder: "Nguyễn Văn A", autoComplete: "name", icon: UserIcon(18) }),
+      h(TextField, { id: "pf-ad-phone", label: "Số điện thoại", type: "tel", value: phone, onChange: setPhone, placeholder: "0901 234 567", autoComplete: "tel", icon: PhoneIcon(18) }),
+      h(
+        "div",
+        { className: "pf-field" },
+        h("label", { htmlFor: "pf-ad-text" }, "Địa chỉ nhận hàng"),
+        h("textarea", {
+          id: "pf-ad-text",
+          className: "pf-input",
+          rows: 3,
+          maxLength: 200,
+          value: address,
+          placeholder: "Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
+          onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setAddress(e.target.value),
+        })
+      ),
+      h(
+        "label",
+        { className: "pf-check" },
+        h("input", {
+          type: "checkbox",
+          checked: isDefault,
+          disabled: defaultLocked,
+          onChange: (e: React.ChangeEvent<HTMLInputElement>) => setIsDefault(e.target.checked),
+        }),
+        "Đặt làm địa chỉ mặc định"
+      ),
+      error ? h("p", { className: "pf-form-error", role: "alert" }, error) : null,
+      h(
+        "div",
+        { className: "pf-dialog-actions" },
+        h("button", { className: "pf-cancel", type: "button", onClick: onClose }, "Hủy"),
+        h("button", { className: "pf-confirm", type: "submit", disabled: saving }, saving ? "Đang lưu..." : editing ? "Lưu thay đổi" : "Thêm địa chỉ")
+      )
+    )
+  );
+}
+
+// Hộp thoại xác nhận (dùng khi xóa địa chỉ)
+function ConfirmModal(props: {
+  title: string;
+  text: string;
+  confirmLabel: string;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}): React.ReactElement {
+  const { title, text, confirmLabel, onClose, onConfirm } = props;
+  const [saving, setSaving] = useState<boolean>(false);
+  const [error, setError] = useState<string>("");
+
+  const handleConfirm = async () => {
+    setSaving(true);
+    setError("");
+
+    try {
+      await onConfirm();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ!");
+      setSaving(false);
+    }
+  };
+
+  return h(
+    Modal,
+    { labelId: "pf-confirm-title", onClose },
+    h("h2", { id: "pf-confirm-title" }, title),
+    h("p", { className: "pf-dialog-sub" }, text),
+    error ? h("p", { className: "pf-form-error", role: "alert" }, error) : null,
+    h(
+      "div",
+      { className: "pf-dialog-actions" },
+      h("button", { className: "pf-cancel", type: "button", "data-autofocus": "", onClick: onClose }, "Không"),
+      h("button", { className: "pf-confirm danger", type: "button", disabled: saving, onClick: handleConfirm }, saving ? "Đang xóa..." : confirmLabel)
+    )
+  );
+}
+
+// Ô Địa chỉ nhận hàng: danh sách, thêm, sửa, xóa, đặt mặc định
+function AddressCard(props: {
+  user: ProfileData;
+  loaded: boolean;
+  index: number;
+  onChanged: (addresses: Address[]) => void;
+}): React.ReactElement {
+  const { user, loaded, index, onChanged } = props;
+
+  // Địa chỉ mặc định luôn nằm trên cùng
+  const addresses = [...(user.addresses ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+
+  const [form, setForm] = useState<{ mode: "add" } | { mode: "edit"; address: Address } | null>(null);
+  const [removing, setRemoving] = useState<Address | null>(null);
+  const [message, setMessage] = useState<Message>(null);
+
+  // Thông báo tự tắt sau 4 giây
+  useEffect(() => {
+    if (!message) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setMessage(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  const handleSaved = (list: Address[], text: string) => {
+    onChanged(list);
+    setForm(null);
+    setMessage({ type: "success", text });
+  };
+
+  const handleDefault = async (address: Address) => {
+    try {
+      const result = await api<{ addresses: Address[] }>(`/api/profile/addresses/${address.id}/default`, { method: "POST" });
+      onChanged(result.addresses);
+      setMessage({ type: "success", text: "Đã đặt làm địa chỉ mặc định." });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Không thể kết nối đến máy chủ!" });
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!removing) {
+      return;
+    }
+
+    const result = await api<{ addresses: Address[] }>(`/api/profile/addresses/${removing.id}`, { method: "DELETE" });
+    onChanged(result.addresses);
+    setRemoving(null);
+    setMessage({ type: "success", text: "Đã xóa địa chỉ." });
+  };
+
+  let body: React.ReactNode;
+
+  if (!loaded && addresses.length === 0) {
+    body = h("p", { className: "pf-hint" }, "Đang tải địa chỉ...");
+  } else if (addresses.length === 0) {
+    body = h(
+      "div",
+      { className: "pf-empty" },
+      PinIcon(40),
+      h("strong", null, "Chưa có địa chỉ nào"),
+      h("p", null, "Thêm địa chỉ nhận hàng để đặt hàng nhanh hơn.")
+    );
+  } else {
+    body = h(
+      "ul",
+      { className: "pf-list" },
+      ...addresses.map((address) =>
+        h(
+          "li",
+          { key: address.id, className: "pf-address" },
+          h(
+            "div",
+            { className: "pf-address-top" },
+            h("span", { className: "pf-address-pin", "aria-hidden": true }, PinIcon(18)),
+            h(
+              "div",
+              { className: "pf-address-main" },
+              h("p", { className: "pf-address-name" }, address.fullName),
+              h("p", { className: "pf-address-phone" }, address.phone),
+              h("p", { className: "pf-address-text" }, address.address)
+            ),
+            address.isDefault ? h("span", { className: "pf-badge-default" }, CheckIcon(12), "Mặc định") : null
+          ),
+          h(
+            "div",
+            { className: "pf-address-actions" },
+            address.isDefault
+              ? null
+              : h("button", { className: "pf-link-btn", type: "button", onClick: () => handleDefault(address) }, CheckIcon(14), "Đặt mặc định"),
+            h("button", { className: "pf-link-btn", type: "button", "aria-label": `Sửa địa chỉ của ${address.fullName}`, onClick: () => setForm({ mode: "edit", address }) }, EditIcon(14), "Sửa"),
+            h("button", { className: "pf-link-btn danger", type: "button", "aria-label": `Xóa địa chỉ của ${address.fullName}`, onClick: () => setRemoving(address) }, TrashIcon(14), "Xóa")
+          )
+        )
+      )
+    );
+  }
+
+  return h(
+    React.Fragment,
+    null,
+    h(
+      Card,
+      {
+        tone: "address",
+        index,
+        id: "pf-address-card-title",
+        title: "Địa chỉ nhận hàng",
+        desc: "Lưu sẵn để đặt hàng nhanh hơn.",
+        badge: PinIcon(),
+        mark: PinIcon(150),
+        action: h(
+          "button",
+          {
+            className: "pf-add-btn",
+            type: "button",
+            disabled: addresses.length >= MAX_ADDRESSES,
+            title: addresses.length >= MAX_ADDRESSES ? `Tối đa ${MAX_ADDRESSES} địa chỉ` : undefined,
+            onClick: () => setForm({ mode: "add" }),
+          },
+          PlusIcon(16),
+          "Thêm địa chỉ"
+        ),
+      },
+      body,
+      message ? h("p", { className: `pf-msg ${message.type}`, role: message.type === "error" ? "alert" : "status" }, message.text) : null
+    ),
+    form
+      ? h(AddressModal, {
+          key: form.mode === "edit" ? `edit-${form.address.id}` : "add",
+          editing: form.mode === "edit" ? form.address : null,
+          isFirst: addresses.length === 0,
+          onClose: () => setForm(null),
+          onSaved: handleSaved,
+        })
+      : null,
+    removing
+      ? h(ConfirmModal, {
+          title: "Xóa địa chỉ?",
+          text: `Bạn có chắc muốn xóa địa chỉ của “${removing.fullName}” không?`,
+          confirmLabel: "Xóa",
+          onClose: () => setRemoving(null),
+          onConfirm: handleRemove,
+        })
+      : null
+  );
+}
+
+/* ========== Đơn hàng đã đặt ========== */
+
+function formatOrderDate(value: number | string | undefined): string {
+  if (value === undefined) {
+    return "";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return `${date.toLocaleDateString("vi-VN")} · ${date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+// Ô Đơn hàng: các đơn người dùng đã đặt, mới nhất ở trên
+function OrdersCard(props: { orders: Order[]; state: "loading" | "ready" | "error"; index: number }): React.ReactElement {
+  const { orders, state, index } = props;
+  const navigate = useNavigate();
+  const [showAll, setShowAll] = useState<boolean>(false);
+
+  const visible = showAll ? orders : orders.slice(0, 3);
+
+  let body: React.ReactNode;
+
+  if (state === "loading") {
+    body = h("p", { className: "pf-hint" }, "Đang tải đơn hàng...");
+  } else if (state === "error") {
+    body = h("p", { className: "pf-msg error", role: "alert" }, "Không tải được danh sách đơn hàng. Vui lòng thử lại sau.");
+  } else if (orders.length === 0) {
+    body = h(
+      "div",
+      { className: "pf-empty" },
+      PackageIcon(40),
+      h("strong", null, "Chưa có đơn hàng nào"),
+      h("p", null, "Các đơn bạn đặt sẽ hiện ở đây để theo dõi."),
+      h("button", { className: "pf-chip-btn", type: "button", onClick: () => navigate("/home") }, "Khám phá thực đơn")
+    );
+  } else {
+    body = h(
+      React.Fragment,
+      null,
+      h(
+        "ul",
+        { className: "pf-list" },
+        ...visible.map((order) => {
+          const items = order.items ?? [];
+          const shown = items.slice(0, 3);
+          const more = items.length - shown.length;
+          const total = order.total ?? items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+          const status = order.status && ORDER_STATUS[order.status] ? order.status : "other";
+
+          return h(
+            "li",
+            { key: order.id, className: "pf-order" },
+            h(
+              "div",
+              { className: "pf-order-head" },
+              h("div", null, h("p", { className: "pf-order-code" }, `Đơn hàng #${order.id}`), h("p", { className: "pf-order-date" }, formatOrderDate(order.createdAt))),
+              h("span", { className: `pf-status ${status}` }, ORDER_STATUS[status] ?? order.status ?? "Không rõ")
+            ),
+            h(
+              "ul",
+              { className: "pf-order-items" },
+              ...shown.map((item, i) =>
+                h(
+                  "li",
+                  { key: `${order.id}-${i}`, className: "pf-order-item" },
+                  item.image ? h("img", { className: "pf-order-thumb", src: item.image, alt: "", loading: "lazy" }) : h("span", { className: "pf-order-thumb" }),
+                  h("span", { className: "pf-order-name" }, item.name),
+                  h("span", { className: "pf-order-qty" }, `x${item.quantity}`),
+                  h("span", { className: "pf-order-price" }, vndFormatter.format(item.price * item.quantity))
+                )
+              )
+            ),
+            more > 0 ? h("p", { className: "pf-order-more" }, `và ${more} sản phẩm khác`) : null,
+            h("div", { className: "pf-order-foot" }, h("span", null, "Tổng cộng"), h("span", { className: "pf-order-total" }, vndFormatter.format(total)))
+          );
+        })
+      ),
+      orders.length > 3
+        ? h("button", { className: "pf-chip-btn pf-more-btn", type: "button", onClick: () => setShowAll((open) => !open) }, showAll ? "Thu gọn" : `Xem tất cả (${orders.length})`)
+        : null
+    );
+  }
+
+  return h(
+    Card,
+    {
+      tone: "orders",
+      index,
+      id: "pf-orders-title",
+      title: "Đơn hàng của bạn",
+      desc: "Theo dõi các đơn bạn đã đặt.",
+      badge: ReceiptIcon(),
+      mark: ReceiptIcon(150),
+    },
+    body
+  );
+}
+
+/* ========== Bảo mật: email và mật khẩu ========== */
+
+// Ô Email (đổi email phải nhập mật khẩu hiện tại để xác nhận)
 function EmailCard(props: CardProps): React.ReactElement {
   const { user, index, onUpdated } = props;
   const [email, setEmail] = useState<string>(user.email);
@@ -1345,7 +2767,7 @@ function EmailCard(props: CardProps): React.ReactElement {
     }
 
     saver.run(async () => {
-      const result = await api<{ user: StoredUser }>("/api/profile", {
+      const result = await api<{ user: ProfileData }>("/api/profile", {
         method: "PUT",
         body: { email: trimmed, currentPassword: password },
       });
@@ -1385,7 +2807,7 @@ function EmailCard(props: CardProps): React.ReactElement {
   );
 }
 
-// Ô 4: mật khẩu (cần mật khẩu hiện tại, có thanh đo độ mạnh)
+// Ô Mật khẩu (cần mật khẩu hiện tại, có thanh đo độ mạnh)
 function PasswordCard(props: CardProps): React.ReactElement {
   const { index, onUpdated } = props;
   const [current, setCurrent] = useState<string>("");
@@ -1420,7 +2842,7 @@ function PasswordCard(props: CardProps): React.ReactElement {
     }
 
     saver.run(async () => {
-      const result = await api<{ user: StoredUser }>("/api/profile", {
+      const result = await api<{ user: ProfileData }>("/api/profile", {
         method: "PUT",
         body: { currentPassword: current, newPassword: next },
       });
@@ -1446,9 +2868,8 @@ function PasswordCard(props: CardProps): React.ReactElement {
     },
     h(
       "div",
-      { className: "pf-fields two" },
+      { className: "pf-fields" },
       h(PasswordInput, { id: "pf-pw-current", label: "Mật khẩu hiện tại", value: current, onChange: setCurrent, autoComplete: "current-password" }),
-      h("div", null),
       h(PasswordInput, { id: "pf-pw-new", label: "Mật khẩu mới", value: next, onChange: setNext, autoComplete: "new-password", placeholder: "Ít nhất 6 ký tự" }),
       h(PasswordInput, { id: "pf-pw-confirm", label: "Nhập lại mật khẩu mới", value: confirm, onChange: setConfirm, autoComplete: "new-password" })
     ),
@@ -1470,7 +2891,10 @@ function PasswordCard(props: CardProps): React.ReactElement {
 
 export default function Profile(): React.ReactElement | null {
   const navigate = useNavigate();
-  const [user, setUser] = useState<StoredUser | null>(() => getStoredUser());
+  const [user, setUser] = useState<ProfileData | null>(() => getStoredUser());
+  const [loaded, setLoaded] = useState<boolean>(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersState, setOrdersState] = useState<"loading" | "ready" | "error">("loading");
 
   // Chưa đăng nhập thì về trang login
   useEffect(() => {
@@ -1479,7 +2903,7 @@ export default function Profile(): React.ReactElement | null {
     }
   }, [navigate]);
 
-  // Lấy thông tin mới nhất từ server (phòng khi dữ liệu đã đổi từ lúc đăng nhập)
+  // Lấy hồ sơ mới nhất từ server (số điện thoại, giới tính, địa chỉ...)
   useEffect(() => {
     if (!getStoredUser()) {
       return;
@@ -1487,10 +2911,11 @@ export default function Profile(): React.ReactElement | null {
 
     const controller = new AbortController();
 
-    api<StoredUser>("/api/profile", { signal: controller.signal })
+    api<ProfileData>("/api/profile", { signal: controller.signal })
       .then((fresh) => {
         setUser(fresh);
         saveStoredUser(fresh);
+        setLoaded(true);
       })
       .catch((error) => {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -1501,20 +2926,52 @@ export default function Profile(): React.ReactElement | null {
         if (error instanceof Error && error.message === "Vui lòng đăng nhập lại!") {
           sessionStorage.removeItem("user");
           navigate("/login", { replace: true });
+          return;
         }
+
+        setLoaded(true);
       });
 
     return () => controller.abort();
   }, [navigate]);
 
-  const handleUpdated = (updated: StoredUser) => {
-    setUser(updated);
+  // Lấy các đơn hàng đã đặt
+  useEffect(() => {
+    if (!getStoredUser()) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    api<Order[]>("/api/orders", { signal: controller.signal })
+      .then((list) => {
+        setOrders(list);
+        setOrdersState("ready");
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setOrdersState("error");
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  const handleUpdated = (updated: ProfileData) => {
+    setUser((current) => (current ? { ...current, ...updated } : updated));
     saveStoredUser(updated);
+  };
+
+  const handleAddresses = (addresses: Address[]) => {
+    setUser((current) => (current ? { ...current, addresses } : current));
   };
 
   if (!user) {
     return null;
   }
+
+  const addressCount = (user.addresses ?? []).length;
 
   return h(
     React.Fragment,
@@ -1536,39 +2993,71 @@ export default function Profile(): React.ReactElement | null {
         "main",
         { className: "pf-main" },
 
-        // Phần đầu: xem nhanh thông tin
+        // Banner chào mừng
         h(
           "section",
-          { className: "pf-hero", "aria-label": "Thông tin tài khoản" },
-          h("div", { className: "pf-hero-art", "aria-hidden": true, dangerouslySetInnerHTML: { __html: ART_SVG } }),
+          { className: "pf-banner", "aria-label": "Chào mừng" },
           h(
             "div",
-            { className: "pf-hero-body" },
-            h("div", { className: "pf-avatar-wrap" }, h("span", { className: "pf-ring" }), h(PfAvatar, { name: user.name, image: user.image })),
-            h(
-              "div",
-              null,
-              h("span", { className: "pf-eyebrow" }, "Hồ sơ của bạn"),
-              h("h1", { className: "pf-name" }, user.name),
-              h("p", { className: "pf-email" }, user.email),
-              h(
-                "ul",
-                { className: "pf-chips" },
-                h("li", { className: "pf-chip" }, `ID ${user.id}`),
-                h("li", { className: "pf-chip" }, ROLE_LABELS[user.role] ?? user.role)
-              )
-            )
+            { className: "pf-banner-art", "aria-hidden": true },
+            h("span", { className: "pf-orbit one" }),
+            h("span", { className: "pf-orbit two" }),
+            h("div", { dangerouslySetInnerHTML: { __html: ART_SVG } })
+          ),
+          h(
+            "div",
+            { className: "pf-banner-copy" },
+            h("span", { className: "pf-banner-eyebrow" }, SparkleIcon(14), "Không gian của bạn"),
+            h("h1", { className: "pf-banner-title" }, `Xin chào, ${user.name}`, h("span", { className: "pf-spark", "aria-hidden": true }, SparkleIcon(40))),
+            h("p", { className: "pf-banner-sub" }, "Quản lý hồ sơ, địa chỉ nhận hàng, đơn hàng và bảo mật tài khoản tại đây.")
           )
         ),
 
-        // Các ô chỉnh sửa, mỗi trường một ô riêng
+        // Thanh tóm tắt tài khoản
+        h(
+          "section",
+          { className: "pf-summary", "aria-label": "Tóm tắt tài khoản" },
+          h(
+            "div",
+            { className: "pf-who" },
+            h("div", { className: "pf-me" }, h("span", { className: "pf-ring" }), h(PfAvatar, { name: user.name, image: user.image }), h("span", { className: "pf-online", "aria-hidden": true })),
+            h(
+              "div",
+              null,
+              h("span", { className: "pf-who-eyebrow" }, "Thành viên Eyyo"),
+              h("p", { className: "pf-who-name" }, user.name),
+              h("p", { className: "pf-who-mail" }, MailIcon(16), user.email),
+              h("span", { className: "pf-role" }, SparkleIcon(12), ACCOUNT_LABELS[user.role] ?? user.role)
+            )
+          ),
+          h(
+            "ul",
+            { className: "pf-stats" },
+            h("li", { className: "pf-stat" }, h("span", { className: "pf-stat-icon", "aria-hidden": true }, PinIcon(20)), h("div", null, h("small", null, "Số địa chỉ"), h("strong", null, `${addressCount} địa chỉ`))),
+            h("li", { className: "pf-stat" }, h("span", { className: "pf-stat-icon", "aria-hidden": true }, ReceiptIcon(20)), h("div", null, h("small", null, "Đơn hàng"), h("strong", null, ordersState === "ready" ? `${orders.length} đơn` : "—")))
+          )
+        ),
+
+        // Hai cột: thông tin cá nhân | địa chỉ + đơn hàng
         h(
           "div",
-          { className: "pf-grid" },
-          h(ImageCard, { user, index: 0, onUpdated: handleUpdated }),
-          h(NameCard, { user, index: 1, onUpdated: handleUpdated }),
-          h(EmailCard, { user, index: 2, onUpdated: handleUpdated }),
-          h(PasswordCard, { user, index: 3, onUpdated: handleUpdated })
+          { className: "pf-layout" },
+          h("div", { className: "pf-col" }, h(PersonalCard, { user, index: 0, onUpdated: handleUpdated })),
+          h(
+            "div",
+            { className: "pf-col" },
+            h(AddressCard, { user, loaded, index: 1, onChanged: handleAddresses }),
+            h(OrdersCard, { orders, state: ordersState, index: 2 })
+          )
+        ),
+
+        // Bảo mật: email và mật khẩu, mỗi thứ một ô riêng
+        h("h2", { className: "pf-section-title" }, "Bảo mật tài khoản"),
+        h(
+          "div",
+          { className: "pf-security" },
+          h(EmailCard, { user, index: 3, onUpdated: handleUpdated }),
+          h(PasswordCard, { user, index: 4, onUpdated: handleUpdated })
         )
       )
     )

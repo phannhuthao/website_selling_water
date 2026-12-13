@@ -745,6 +745,20 @@ function sessionUser(user) {
   };
 }
 
+// Thông tin đầy đủ trả về cho trang Profile
+function profileUser(user) {
+  return {
+    ...sessionUser(user),
+    phone: user.phone ?? "",
+    gender: user.gender ?? "",
+    addresses: Array.isArray(user.addresses) ? user.addresses : []
+  };
+}
+
+const PHONE_REGEX = /^\+?[0-9][0-9\s.-]{7,14}$/;
+const GENDERS = ["male", "female", "other"];
+const MAX_ADDRESSES = 10;
+
 const IMAGE_URL_REGEX = /^https?:\/\/\S+$/i;
 const IMAGE_DATA_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
@@ -771,7 +785,7 @@ app.get("/api/profile", requireUser, (req, res) => {
     const data = readData();
     const user = data.user.find(item => item.id === req.userId);
 
-    res.json(sessionUser(user));
+    res.json(profileUser(user));
   } catch (error) {
     console.error(error);
     res.status(500).json({
@@ -786,7 +800,7 @@ app.put("/api/profile", requireUser, (req, res) => {
   try {
     const data = readData();
     const user = data.user.find(item => item.id === req.userId);
-    const { name, email, image, newPassword, currentPassword } = req.body ?? {};
+    const { name, email, image, phone, gender, newPassword, currentPassword } = req.body ?? {};
 
     const changingEmail =
       email !== undefined &&
@@ -841,6 +855,21 @@ app.put("/api/profile", requireUser, (req, res) => {
       }
     }
 
+    if (
+      phone !== undefined &&
+      (typeof phone !== "string" || (phone.trim() !== "" && !PHONE_REGEX.test(phone.trim())))
+    ) {
+      return res.status(400).json({
+        message: "Số điện thoại không hợp lệ!"
+      });
+    }
+
+    if (gender !== undefined && gender !== "" && !GENDERS.includes(gender)) {
+      return res.status(400).json({
+        message: "Giới tính không hợp lệ!"
+      });
+    }
+
     if (image !== undefined && !isValidImage(image)) {
       return res.status(400).json({
         message: "Ảnh không hợp lệ hoặc quá lớn!"
@@ -869,6 +898,22 @@ app.put("/api/profile", requireUser, (req, res) => {
       }
     }
 
+    if (phone !== undefined) {
+      if (phone.trim() === "") {
+        delete user.phone;
+      } else {
+        user.phone = phone.trim();
+      }
+    }
+
+    if (gender !== undefined) {
+      if (gender === "") {
+        delete user.gender;
+      } else {
+        user.gender = gender;
+      }
+    }
+
     if (changingPassword) {
       user.password = newPassword;
     }
@@ -877,12 +922,230 @@ app.put("/api/profile", requireUser, (req, res) => {
 
     res.json({
       message: "Cập nhật hồ sơ thành công!",
-      user: sessionUser(user)
+      user: profileUser(user)
     });
   } catch (error) {
     console.error(error);
     res.status(500).json({
       message: "Lỗi máy chủ khi cập nhật hồ sơ!"
+    });
+  }
+});
+
+// ===== Địa chỉ nhận hàng của người dùng =====
+// Kiểm tra dữ liệu địa chỉ gửi lên
+function validateAddress(body) {
+  const fullName = typeof body?.fullName === "string" ? body.fullName.trim() : "";
+  const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
+  const address = typeof body?.address === "string" ? body.address.trim() : "";
+
+  if (!fullName) {
+    return { error: "Vui lòng nhập họ tên người nhận!" };
+  }
+
+  if (fullName.length > 60) {
+    return { error: "Họ tên người nhận tối đa 60 ký tự!" };
+  }
+
+  if (!PHONE_REGEX.test(phone)) {
+    return { error: "Số điện thoại không hợp lệ!" };
+  }
+
+  if (!address) {
+    return { error: "Vui lòng nhập địa chỉ nhận hàng!" };
+  }
+
+  if (address.length > 200) {
+    return { error: "Địa chỉ tối đa 200 ký tự!" };
+  }
+
+  return { fullName, phone, address, isDefault: body?.isDefault === true };
+}
+
+// Lấy danh sách địa chỉ của người dùng (tạo mảng rỗng nếu chưa có)
+function getAddresses(user) {
+  if (!Array.isArray(user.addresses)) {
+    user.addresses = [];
+  }
+
+  return user.addresses;
+}
+
+// Đặt một địa chỉ làm mặc định, các địa chỉ còn lại thành không mặc định
+function setDefaultAddress(addresses, id) {
+  addresses.forEach(item => {
+    item.isDefault = item.id === id;
+  });
+}
+
+// Thêm địa chỉ
+app.post("/api/profile/addresses", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const user = data.user.find(item => item.id === req.userId);
+    const addresses = getAddresses(user);
+    const input = validateAddress(req.body);
+
+    if (input.error) {
+      return res.status(400).json({ message: input.error });
+    }
+
+    if (addresses.length >= MAX_ADDRESSES) {
+      return res.status(400).json({
+        message: `Bạn chỉ có thể lưu tối đa ${MAX_ADDRESSES} địa chỉ!`
+      });
+    }
+
+    const newAddress = {
+      id: addresses.reduce((max, item) => Math.max(max, item.id), 0) + 1,
+      fullName: input.fullName,
+      phone: input.phone,
+      address: input.address,
+      isDefault: false
+    };
+
+    addresses.push(newAddress);
+
+    // Địa chỉ đầu tiên luôn là mặc định
+    if (input.isDefault || addresses.length === 1) {
+      setDefaultAddress(addresses, newAddress.id);
+    }
+
+    writeData(data);
+
+    res.status(201).json({
+      message: "Đã thêm địa chỉ!",
+      addresses
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi thêm địa chỉ!"
+    });
+  }
+});
+
+// Sửa địa chỉ
+app.put("/api/profile/addresses/:id", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const user = data.user.find(item => item.id === req.userId);
+    const addresses = getAddresses(user);
+    const id = Number(req.params.id);
+    const address = addresses.find(item => item.id === id);
+
+    if (!address) {
+      return res.status(404).json({
+        message: "Không tìm thấy địa chỉ!"
+      });
+    }
+
+    const input = validateAddress(req.body);
+
+    if (input.error) {
+      return res.status(400).json({ message: input.error });
+    }
+
+    address.fullName = input.fullName;
+    address.phone = input.phone;
+    address.address = input.address;
+
+    if (input.isDefault) {
+      setDefaultAddress(addresses, id);
+    }
+
+    writeData(data);
+
+    res.json({
+      message: "Đã cập nhật địa chỉ!",
+      addresses
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi cập nhật địa chỉ!"
+    });
+  }
+});
+
+// Đặt địa chỉ làm mặc định
+app.post("/api/profile/addresses/:id/default", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const user = data.user.find(item => item.id === req.userId);
+    const addresses = getAddresses(user);
+    const id = Number(req.params.id);
+
+    if (!addresses.some(item => item.id === id)) {
+      return res.status(404).json({
+        message: "Không tìm thấy địa chỉ!"
+      });
+    }
+
+    setDefaultAddress(addresses, id);
+    writeData(data);
+
+    res.json({
+      message: "Đã đặt làm địa chỉ mặc định!",
+      addresses
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi đặt địa chỉ mặc định!"
+    });
+  }
+});
+
+// Xóa địa chỉ. Xóa địa chỉ mặc định thì địa chỉ đầu tiên còn lại thành mặc định
+app.delete("/api/profile/addresses/:id", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const user = data.user.find(item => item.id === req.userId);
+    const addresses = getAddresses(user);
+    const id = Number(req.params.id);
+    const index = addresses.findIndex(item => item.id === id);
+
+    if (index === -1) {
+      return res.status(404).json({
+        message: "Không tìm thấy địa chỉ!"
+      });
+    }
+
+    const [removed] = addresses.splice(index, 1);
+
+    if (removed.isDefault && addresses.length > 0) {
+      addresses[0].isDefault = true;
+    }
+
+    writeData(data);
+
+    res.json({
+      message: "Đã xóa địa chỉ!",
+      addresses
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi xóa địa chỉ!"
+    });
+  }
+});
+
+// ===== Đơn hàng của người dùng =====
+// Đơn hàng nằm trong data.json (mục "orders"), mỗi đơn có userId của người đặt
+app.get("/api/orders", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const orders = (Array.isArray(data.orders) ? data.orders : [])
+      .filter(order => order.userId === req.userId)
+      .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0));
+
+    res.json(orders);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Không thể lấy danh sách đơn hàng!"
     });
   }
 });
