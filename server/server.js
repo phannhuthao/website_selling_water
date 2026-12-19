@@ -1150,6 +1150,121 @@ app.get("/api/orders", requireUser, (req, res) => {
   }
 });
 
+// ===== Đánh giá và bình luận sản phẩm =====
+// Lưu trong data.json (mục "reviews"). Tên và ảnh người bình luận được lấy từ tài khoản tại thời điểm xem
+function publicReview(data, review) {
+  const author = data.user.find(user => user.id === review.userId);
+
+  return {
+    id: review.id,
+    userId: review.userId,
+    name: author ? author.name : "Người dùng đã xóa",
+    image: author ? author.image : undefined,
+    rating: review.rating,
+    comment: review.comment,
+    createdAt: review.createdAt
+  };
+}
+
+// Số lượt đánh giá và điểm trung bình (làm tròn 1 chữ số thập phân)
+function reviewSummary(reviews) {
+  const count = reviews.length;
+  const average = count
+    ? Math.round((reviews.reduce((sum, item) => sum + item.rating, 0) / count) * 10) / 10
+    : 0;
+
+  return { count, average };
+}
+
+// Xem các đánh giá của một sản phẩm
+app.get("/api/products/:id/reviews", (req, res) => {
+  try {
+    const data = readData();
+    const productId = Number(req.params.id);
+
+    if (!data.products.some(product => product.id === productId)) {
+      return res.status(404).json({
+        message: "Không tìm thấy sản phẩm!"
+      });
+    }
+
+    const reviews = (Array.isArray(data.reviews) ? data.reviews : [])
+      .filter(review => review.productId === productId)
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    res.json({
+      ...reviewSummary(reviews),
+      reviews: reviews.map(review => publicReview(data, review))
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Không thể lấy đánh giá sản phẩm!"
+    });
+  }
+});
+
+// Đăng đánh giá (số sao) kèm bình luận
+app.post("/api/products/:id/reviews", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const productId = Number(req.params.id);
+
+    if (!data.products.some(product => product.id === productId)) {
+      return res.status(404).json({
+        message: "Không tìm thấy sản phẩm!"
+      });
+    }
+
+    const rating = Number(req.body?.rating);
+    const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({
+        message: "Vui lòng chọn số sao đánh giá (từ 1 đến 5)!"
+      });
+    }
+
+    if (!comment) {
+      return res.status(400).json({
+        message: "Vui lòng nhập nội dung bình luận!"
+      });
+    }
+
+    if (comment.length > 500) {
+      return res.status(400).json({
+        message: "Bình luận tối đa 500 ký tự!"
+      });
+    }
+
+    if (!Array.isArray(data.reviews)) {
+      data.reviews = [];
+    }
+
+    const newReview = {
+      id: data.reviews.reduce((max, item) => Math.max(max, item.id), 0) + 1,
+      productId,
+      userId: req.userId,
+      rating,
+      comment,
+      createdAt: Date.now()
+    };
+
+    data.reviews.push(newReview);
+    writeData(data);
+
+    res.status(201).json({
+      message: "Đã đăng bình luận!",
+      review: publicReview(data, newReview)
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi đăng bình luận!"
+    });
+  }
+});
+
 // Khởi chạy server
 app.listen(PORT, () => {
   console.log(`Server đang chạy tại http://localhost:${PORT}`);

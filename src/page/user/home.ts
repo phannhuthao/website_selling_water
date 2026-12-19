@@ -61,6 +61,8 @@ interface CartItem {
 	image: string;
 	price: number;
 	quantity: number;
+	size?: string; // kích cỡ ly (S, M, L, XL) khi đặt từ trang chi tiết
+	ice?: string; // lượng đá khi đặt từ trang chi tiết
 }
 
 // Đọc / ghi danh sách trong localStorage (giỏ hàng, yêu thích)
@@ -90,7 +92,7 @@ function getCartCount(): number {
 // Thêm 1 sản phẩm vào giỏ, trả về số loại sản phẩm trong giỏ
 function addToCartStorage(product: Product): number {
 	const cart = readList<CartItem>("cart");
-	const existing = cart.find((item) => item.id === product.id);
+	const existing = cart.find((item) => item.id === product.id && !item.size && !item.ice);
 
 	if (existing) {
 		existing.quantity += 1;

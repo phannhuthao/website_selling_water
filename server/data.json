@@ -171,5 +171,15 @@
       "name": "Tea",
       "description": ""
     }
+  ],
+  "reviews": [
+    {
+      "id": 1,
+      "productId": 1,
+      "userId": 1,
+      "rating": 5,
+      "comment": "Ngon",
+      "createdAt": 1797673834338
+    }
   ]
 }
