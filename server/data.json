@@ -20,9 +20,7 @@
       "name": "thanhha",
       "email": "thanhha@gmail.com",
       "password": "123457",
-      "role": "user",
-      "blockedDays": 30,
-      "blockedUntil": 1798859664625
+      "role": "user"
     },
     {
       "id": 1795009777265,
@@ -180,6 +178,34 @@
       "rating": 5,
       "comment": "Ngon",
       "createdAt": 1797673834338
+    }
+  ],
+  "contacts": [
+    {
+      "id": 1,
+      "userId": 1,
+      "topic": "Đánh giá sản phẩm",
+      "message": "Sản phẩm ít quá các loại chỉ có 6 đến 8 loại.",
+      "rating": 3,
+      "createdAt": 1797778731761,
+      "status": "replied",
+      "reply": {
+        "text": "Shop xin nhận ý kiến sẽ cập nhật thêm các sản phẩm mới trong tương lại.",
+        "repliedAt": 1797778832356,
+        "adminId": 2
+      }
+    }
+  ],
+  "notifications": [
+    {
+      "id": 1,
+      "userId": 1,
+      "contactId": 1,
+      "title": "Eyyo Shop đã phản hồi ý kiến của bạn",
+      "message": "Shop xin nhận ý kiến sẽ cập nhật thêm các sản phẩm mới trong tương lại.",
+      "original": "Sản phẩm ít quá các loại chỉ có 6 đến 8 loại.",
+      "createdAt": 1797778832356,
+      "read": true
     }
   ]
 }

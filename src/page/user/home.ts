@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router-dom";
+import { NotificationBell } from "../user/notificationBell";
 
 const h = React.createElement;
 
@@ -2491,6 +2492,9 @@ function Header(props: {
 					h(CartIcon),
 					cartCount > 0 ? h("span", { className: "cart-badge" }, cartCount) : null
 				),
+
+				// Hộp thư thông báo (chỉ khi đã đăng nhập)
+				user ? h(NotificationBell, null) : null,
 
 				// Người dùng: đã đăng nhập thì hiện ảnh đại diện + tên, chưa thì là nút Đăng nhập
 				user

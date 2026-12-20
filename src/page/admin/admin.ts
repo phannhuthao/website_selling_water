@@ -751,7 +751,7 @@ export default function Admin(): React.ReactElement | null {
           ),
 
           sidebarLink("/admin/user-account", "Quản lí Người Dùng", UserAccountIcon),
-          sidebarLink("/admin/contact", "Thông tin liên hệ", ContactIcon),
+          sidebarLink("/admin/contact", "Thông Báo", ContactIcon),
           sidebarLink("/admin/buy-cart", "Đơn hàng", BuyCartIcon)
         ),
 

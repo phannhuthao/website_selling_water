@@ -1265,6 +1265,299 @@ app.post("/api/products/:id/reviews", requireUser, (req, res) => {
   }
 });
 
+// ===== Liên hệ, góp ý của người dùng và thông báo phản hồi =====
+// Liên hệ lưu trong data.json (mục "contacts"), thông báo gửi về người dùng lưu ở mục "notifications"
+const CONTACT_TOPICS = ["Góp ý", "Đánh giá sản phẩm", "Dịch vụ & giao hàng", "Khác"];
+const MAX_CONTACTS_PER_HOUR = 5;
+
+// Ảnh đính kèm chỉ nhận ảnh nhỏ dạng data URL (trình duyệt đã thu nhỏ trước khi gửi)
+function isValidContactImage(image) {
+  return typeof image === "string" && image.startsWith("data:image/") && isValidImage(image);
+}
+
+// Liên hệ trả về cho chính người gửi
+function ownContact(contact) {
+  return {
+    id: contact.id,
+    topic: contact.topic,
+    message: contact.message,
+    rating: contact.rating,
+    image: contact.image,
+    createdAt: contact.createdAt,
+    status: contact.status,
+    reply: contact.reply
+      ? { text: contact.reply.text, repliedAt: contact.reply.repliedAt }
+      : undefined
+  };
+}
+
+// Liên hệ trả về cho admin, kèm thông tin người gửi (tên, email, ảnh lấy theo tài khoản)
+function adminContact(data, contact) {
+  const author = data.user.find(user => user.id === contact.userId);
+
+  return {
+    ...ownContact(contact),
+    user: {
+      id: contact.userId,
+      name: author ? author.name : "Người dùng đã xóa",
+      email: author ? author.email : "",
+      image: author ? author.image : undefined
+    }
+  };
+}
+
+// Người dùng gửi liên hệ / góp ý / đánh giá
+app.post("/api/contacts", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const body = req.body ?? {};
+
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    const topic = CONTACT_TOPICS.includes(body.topic) ? body.topic : "Góp ý";
+    const rating = body.rating === undefined || body.rating === 0 ? 0 : Number(body.rating);
+    const image = body.image;
+
+    if (!message) {
+      return res.status(400).json({
+        message: "Vui lòng nhập nội dung liên hệ!"
+      });
+    }
+
+    if (message.length > 1000) {
+      return res.status(400).json({
+        message: "Nội dung tối đa 1000 ký tự!"
+      });
+    }
+
+    if (!Number.isInteger(rating) || rating < 0 || rating > 5) {
+      return res.status(400).json({
+        message: "Số sao đánh giá không hợp lệ!"
+      });
+    }
+
+    if (image !== undefined && image !== "" && !isValidContactImage(image)) {
+      return res.status(400).json({
+        message: "Ảnh đính kèm không hợp lệ hoặc quá lớn!"
+      });
+    }
+
+    if (!Array.isArray(data.contacts)) {
+      data.contacts = [];
+    }
+
+    // Chống gửi liên tục: tối đa vài liên hệ mỗi giờ
+    const hourAgo = Date.now() - 60 * 60 * 1000;
+    const recent = data.contacts.filter(
+      item => item.userId === req.userId && item.createdAt > hourAgo
+    ).length;
+
+    if (recent >= MAX_CONTACTS_PER_HOUR) {
+      return res.status(429).json({
+        message: "Bạn gửi quá nhiều liên hệ, vui lòng thử lại sau ít phút!"
+      });
+    }
+
+    const contact = {
+      id: data.contacts.reduce((max, item) => Math.max(max, item.id), 0) + 1,
+      userId: req.userId,
+      topic,
+      message,
+      rating,
+      createdAt: Date.now(),
+      status: "new"
+    };
+
+    if (image) {
+      contact.image = image;
+    }
+
+    data.contacts.push(contact);
+    writeData(data);
+
+    res.status(201).json({
+      message: "Đã gửi liên hệ!",
+      contact: ownContact(contact)
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi gửi liên hệ!"
+    });
+  }
+});
+
+// Người dùng xem các liên hệ mình đã gửi (kèm phản hồi của admin)
+app.get("/api/contacts/mine", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const contacts = (Array.isArray(data.contacts) ? data.contacts : [])
+      .filter(item => item.userId === req.userId)
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    res.json(contacts.map(ownContact));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Không thể lấy danh sách liên hệ!"
+    });
+  }
+});
+
+// Admin xem toàn bộ liên hệ, mới nhất ở trên
+app.get("/api/contacts", requireAdmin, (req, res) => {
+  try {
+    const data = readData();
+    const contacts = (Array.isArray(data.contacts) ? data.contacts : [])
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    res.json(contacts.map(item => adminContact(data, item)));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Không thể lấy danh sách liên hệ!"
+    });
+  }
+});
+
+// Admin trả lời một liên hệ: lưu phản hồi và gửi thông báo cho người dùng
+app.post("/api/contacts/:id/reply", requireAdmin, (req, res) => {
+  try {
+    const data = readData();
+    const id = Number(req.params.id);
+    const contact = (Array.isArray(data.contacts) ? data.contacts : []).find(item => item.id === id);
+
+    if (!contact) {
+      return res.status(404).json({
+        message: "Không tìm thấy liên hệ!"
+      });
+    }
+
+    if (contact.reply) {
+      return res.status(400).json({
+        message: "Liên hệ này đã được trả lời!"
+      });
+    }
+
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+
+    if (!text) {
+      return res.status(400).json({
+        message: "Vui lòng nhập nội dung phản hồi!"
+      });
+    }
+
+    if (text.length > 1000) {
+      return res.status(400).json({
+        message: "Phản hồi tối đa 1000 ký tự!"
+      });
+    }
+
+    const now = Date.now();
+
+    contact.reply = { text, repliedAt: now, adminId: req.adminId };
+    contact.status = "replied";
+
+    if (!Array.isArray(data.notifications)) {
+      data.notifications = [];
+    }
+
+    data.notifications.push({
+      id: data.notifications.reduce((max, item) => Math.max(max, item.id), 0) + 1,
+      userId: contact.userId,
+      contactId: contact.id,
+      title: "Eyyo Shop đã phản hồi ý kiến của bạn",
+      message: text,
+      original: contact.message.length > 120 ? contact.message.slice(0, 120) + "..." : contact.message,
+      createdAt: now,
+      read: false
+    });
+
+    writeData(data);
+
+    res.json({
+      message: "Đã gửi phản hồi!",
+      contact: adminContact(data, contact)
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi gửi phản hồi!"
+    });
+  }
+});
+
+// Người dùng xem thông báo của mình, mới nhất ở trên
+app.get("/api/notifications", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const notifications = (Array.isArray(data.notifications) ? data.notifications : [])
+      .filter(item => item.userId === req.userId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 50);
+
+    res.json(notifications);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Không thể lấy thông báo!"
+    });
+  }
+});
+
+// Đánh dấu tất cả thông báo là đã đọc
+app.post("/api/notifications/read-all", requireUser, (req, res) => {
+  try {
+    const data = readData();
+
+    (Array.isArray(data.notifications) ? data.notifications : []).forEach(item => {
+      if (item.userId === req.userId) {
+        item.read = true;
+      }
+    });
+
+    writeData(data);
+
+    res.json({
+      message: "Đã đánh dấu tất cả là đã đọc!"
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ!"
+    });
+  }
+});
+
+// Đánh dấu một thông báo là đã đọc
+app.post("/api/notifications/:id/read", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const id = Number(req.params.id);
+    const notification = (Array.isArray(data.notifications) ? data.notifications : []).find(
+      item => item.id === id && item.userId === req.userId
+    );
+
+    if (!notification) {
+      return res.status(404).json({
+        message: "Không tìm thấy thông báo!"
+      });
+    }
+
+    notification.read = true;
+    writeData(data);
+
+    res.json({
+      message: "Đã đánh dấu là đã đọc!"
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ!"
+    });
+  }
+});
+
 // Khởi chạy server
 app.listen(PORT, () => {
   console.log(`Server đang chạy tại http://localhost:${PORT}`);
