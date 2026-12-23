@@ -20,7 +20,18 @@
       "name": "thanhha",
       "email": "thanhha@gmail.com",
       "password": "123457",
-      "role": "user"
+      "role": "user",
+      "addresses": [
+        {
+          "id": 1,
+          "fullName": "Nguyễn Thanh Hạ",
+          "phone": "111 222 333 444",
+          "address": "30/4/1/234 Đường Long Khánh =)))",
+          "isDefault": true
+        }
+      ],
+      "phone": "111 222 333 444",
+      "gender": "female"
     },
     {
       "id": 1795009777265,
@@ -136,7 +147,7 @@
       "price": 30000,
       "quantity": 5,
       "category": "Tea",
-      "description": "HMMMMMMMMMMMMMMM",
+      "description": "Sự hòa quyện hoàn hảo giữa cốt trà đen đậm vị, ủ mới mỗi ngày cùng lớp sữa béo ngậy, thơm dịu. Hương vị truyền thống dễ uống, phù hợp kết hợp với mọi loại topping.  Được pha chế từ lá trà tuyển chọn, sữa tươi nguyên chất, kem béo và siro đường nấu thủ công",
       "id": 13
     },
     {
@@ -178,6 +189,14 @@
       "rating": 5,
       "comment": "Ngon",
       "createdAt": 1797673834338
+    },
+    {
+      "id": 2,
+      "productId": 1,
+      "userId": 3,
+      "rating": 4,
+      "comment": "Nhiều socola quá",
+      "createdAt": 1798035157080
     }
   ],
   "contacts": [

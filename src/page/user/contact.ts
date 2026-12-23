@@ -1832,8 +1832,8 @@ interface Contact {
   reply?: { text: string; repliedAt: number };
 }
 
-const TOPICS = ["Góp ý", "Đánh giá sản phẩm", "Dịch vụ & giao hàng", "Khác"];
-const RATING_TEXT = ["Rất tệ", "Tệ", "Bình thường", "Tốt", "Tuyệt vời"];
+const TOPICS = ["Góp ý", "Đánh giá sản phẩm","Thái Độ" , "Dịch vụ & giao hàng", "Khác"];
+const RATING_TEXT = ["Rất tệ", "Tệ", "Bình thường", "Tốt", "Tuyệt vời",];
 const MAX_MESSAGE = 1000;
 
 // Gọi API (kèm id người dùng để server biết ai gửi)

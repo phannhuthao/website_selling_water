@@ -1738,26 +1738,39 @@ body {
     transition: none;
   }
 }
+
+.pg-sort-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: right;
+}
 `;
 
 /* ========== Trang Sản phẩm ========== */
 
-type SortKey = "default" | "price-asc" | "price-desc" | "name-asc" | "name-desc";
+type SortField = "price" | "name";
+type SortDirection = "asc" | "desc";
+type SortState = Record<SortField, SortDirection | "">;
 
-// Hai nhóm lọc: theo giá và theo bảng chữ cái (chọn một lúc chỉ một kiểu sắp xếp)
-const SORT_GROUPS: { label: string; options: { key: SortKey; label: string }[] }[] = [
+const NO_SORT: SortState = { price: "", name: "" };
+
+// Hai nhóm lọc dùng được cùng lúc: mỗi nhóm chọn tối đa một chiều
+const SORT_GROUPS: { field: SortField; label: string; options: { direction: SortDirection; label: string }[] }[] = [
   {
+    field: "price",
     label: "Giá",
     options: [
-      { key: "price-asc", label: "Thấp → cao" },
-      { key: "price-desc", label: "Cao → thấp" },
+      { direction: "asc", label: "Thấp → cao" },
+      { direction: "desc", label: "Cao → thấp" },
     ],
   },
   {
+    field: "name",
     label: "Tên",
     options: [
-      { key: "name-asc", label: "A → Z" },
-      { key: "name-desc", label: "Z → A" },
+      { direction: "asc", label: "A → Z" },
+      { direction: "desc", label: "Z → A" },
     ],
   },
 ];
@@ -1794,7 +1807,7 @@ export default function ProductPage(): React.ReactElement | null {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [cartCount, setCartCount] = useState<number>(getCartCount);
   const [favoriteIds, setFavoriteIds] = useState<number[]>(() => readList<number>("wishlist"));
-  const [sort, setSort] = useState<SortKey>("default");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
   const [page, setPage] = useState<number>(1);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -1859,18 +1872,23 @@ export default function ProductPage(): React.ReactElement | null {
     const query = normalizeText(searchQuery);
     const list = query ? products.filter((p) => normalizeText(p.name).includes(query)) : [...products];
 
-    switch (sort) {
-      case "price-asc":
-        return list.sort((a, b) => a.price - b.price);
-      case "price-desc":
-        return list.sort((a, b) => b.price - a.price);
-      case "name-asc":
-        return list.sort((a, b) => a.name.localeCompare(b.name, "vi"));
-      case "name-desc":
-        return list.sort((a, b) => b.name.localeCompare(a.name, "vi"));
-      default:
-        return list;
-    }
+    // Xếp theo giá trước; các món cùng giá xếp tiếp theo tên. Chỉ chọn một nhóm thì chỉ xếp theo nhóm đó
+    return list.sort((a, b) => {
+      if (sort.price) {
+        const byPrice = a.price - b.price;
+
+        if (byPrice !== 0) {
+          return sort.price === "asc" ? byPrice : -byPrice;
+        }
+      }
+
+      if (sort.name) {
+        const byName = a.name.localeCompare(b.name, "vi");
+        return sort.name === "asc" ? byName : -byName;
+      }
+
+      return 0;
+    });
   }, [products, searchQuery, sort]);
 
   // Phân trang: mỗi trang 20 sản phẩm
@@ -1888,8 +1906,14 @@ export default function ProductPage(): React.ReactElement | null {
   };
 
   // Bấm lại kiểu đang chọn thì bỏ lọc; đổi kiểu lọc thì về trang 1
-  const handleSort = (key: SortKey) => {
-    setSort((current) => (current === key ? "default" : key));
+  // Chọn / bỏ chọn một chiều trong nhóm Giá hoặc Tên, nhóm còn lại giữ nguyên
+  const handleSort = (field: SortField, direction: SortDirection) => {
+    setSort((current) => ({ ...current, [field]: current[field] === direction ? "" : direction }));
+    setPage(1);
+  };
+
+  const clearSort = () => {
+    setSort(NO_SORT);
     setPage(1);
   };
 
@@ -1948,7 +1972,7 @@ export default function ProductPage(): React.ReactElement | null {
       // Lưới sản phẩm của trang hiện tại (đổi key để các thẻ chạy lại hiệu ứng khi chuyển trang hoặc đổi cách sắp xếp)
       h(
         "div",
-        { ref: gridRef, key: `${currentPage}-${sort}-${searchQuery}`, className: "pg-grid" },
+        { ref: gridRef, key: `${currentPage}-${sort.price}-${sort.name}-${searchQuery}`, className: "pg-grid" },
         ...pageItems.map((product, index) =>
           h(ProductCard, {
             key: product.id,
@@ -2055,16 +2079,31 @@ export default function ProductPage(): React.ReactElement | null {
               ...SORT_GROUPS.map((group) =>
                 h(
                   "div",
-                  { key: group.label, className: "pg-sort-group", role: "group", "aria-label": `Sắp xếp theo ${group.label.toLowerCase()}` },
+                  { key: group.field, className: "pg-sort-group", role: "group", "aria-label": `Sắp xếp theo ${group.label.toLowerCase()}` },
                   h("span", { className: "pg-sort-label" }, group.label),
                   ...group.options.map((option) =>
-                    h("button", { key: option.key, className: "pg-chip", type: "button", "aria-pressed": sort === option.key, onClick: () => handleSort(option.key) }, option.label)
+                    h(
+                      "button",
+                      {
+                        key: option.direction,
+                        className: "pg-chip",
+                        type: "button",
+                        "aria-pressed": sort[group.field] === option.direction,
+                        onClick: () => handleSort(group.field, option.direction),
+                      },
+                      option.label
+                    )
                   )
                 )
               ),
-              sort !== "default" ? h("button", { className: "pg-chip reset", type: "button", onClick: () => handleSort(sort) }, "Bỏ lọc") : null
+              sort.price || sort.name ? h("button", { className: "pg-chip reset", type: "button", onClick: clearSort }, "Bỏ lọc") : null
             )
           ),
+
+          // Giải thích thứ tự khi chọn cả hai kiểu lọc
+          sort.price && sort.name
+            ? h("p", { className: "pg-sort-note", role: "status" }, "Đang xếp theo giá trước, các món cùng giá được xếp tiếp theo tên.")
+            : null,
 
           content,
           h("div", { className: "pg-bottom-space" })

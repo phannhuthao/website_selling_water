@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { NavLink, useNavigate } from "react-router-dom";
+import { NotificationBell } from "./notificationBell";
 
 const h = React.createElement;
 
@@ -439,9 +440,1060 @@ function Modal(props: { labelId: string; onClose: () => void; children?: React.R
   );
 }
 
-const styles = `
-  @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@700;900&display=swap');
+/* ========== Header và Footer (giống trang Home) ========== */
 
+// Các mục điều hướng nằm bên trái thanh tìm kiếm
+const NAV_ITEMS = [
+	{ to: "/product", label: "Sản Phẩm" },
+	{ to: "/contact", label: "Liên Hệ" },
+	{ to: "/menu", label: "Thực Đơn" },
+];
+
+interface Product {
+	id: number;
+	name: string;
+	image: string;
+	price: number;
+	category: string;
+	quantity: number;
+	description: string;
+}
+
+interface CartItem {
+	id: number;
+	name: string;
+	image: string;
+	price: number;
+	quantity: number;
+	size?: string; // kích cỡ ly (S, M, L, XL) khi đặt từ trang chi tiết
+	ice?: string; // lượng đá khi đặt từ trang chi tiết
+}
+
+// Đọc / ghi danh sách trong localStorage (giỏ hàng, yêu thích)
+function readList<T>(key: string): T[] {
+	try {
+		const raw = localStorage.getItem(key);
+		const list = raw ? JSON.parse(raw) : [];
+		return Array.isArray(list) ? (list as T[]) : [];
+	} catch {
+		return [];
+	}
+}
+
+// Đếm số loại sản phẩm trong giỏ hàng
+function getCartCount(): number {
+	return readList<CartItem>("cart").length;
+}
+
+// Bỏ dấu tiếng Việt và chữ hoa để so sánh khi tìm kiếm
+function normalizeText(text: string): string {
+	return text
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/đ/g, "d")
+		.toLowerCase()
+		.trim();
+}
+
+// Tạo icon SVG đơn giản (stroke theo màu chữ)
+function navIcon(...children: React.ReactNode[]): React.ReactElement {
+	return h(
+		"svg",
+		{
+			width: 22,
+			height: 22,
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			strokeWidth: 2,
+			strokeLinecap: "round",
+			strokeLinejoin: "round",
+			"aria-hidden": true,
+		},
+		...children
+	);
+}
+
+const NavSearchIcon = () =>
+	navIcon(
+		h("circle", { key: 1, cx: 11, cy: 11, r: 7 }),
+		h("path", { key: 2, d: "M21 21l-4.3-4.3" })
+	);
+
+const NavCartIcon = () =>
+	navIcon(
+		h("circle", { key: 1, cx: 9, cy: 21, r: 1 }),
+		h("circle", { key: 2, cx: 20, cy: 21, r: 1 }),
+		h("path", {
+			key: 3,
+			d: "M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6",
+		})
+	);
+
+const NavUserIcon = () =>
+	navIcon(
+		h("path", { key: 1, d: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" }),
+		h("circle", { key: 2, cx: 12, cy: 7, r: 4 })
+	);
+
+const NavHeartIcon = () =>
+	navIcon(
+		h("path", {
+			key: 1,
+			d: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z",
+		})
+	);
+
+const NavLogoutIcon = () =>
+	navIcon(
+		h("path", { key: 1, d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" }),
+		h("polyline", { key: 2, points: "16 17 21 12 16 7" }),
+		h("line", { key: 3, x1: 21, y1: 12, x2: 9, y2: 12 })
+	);
+
+// Nhân vật ly trà sữa trân châu (dùng cho nút chat)
+const NavMascot = () =>
+	h(
+		"svg",
+		{ width: 44, height: 44, viewBox: "0 0 64 64", "aria-hidden": true },
+		// ống hút
+		h("line", { key: 1, x1: 40, y1: 5, x2: 36, y2: 20, stroke: "#e53935", strokeWidth: 4, strokeLinecap: "round" }),
+		// thân ly (nền kem sữa)
+		h("path", { key: 2, d: "M16 24h32l-4 32a4 4 0 0 1-4 3.5H24a4 4 0 0 1-4-3.5z", fill: "#fdf3e7" }),
+		// lớp trà
+		h("path", { key: 3, d: "M18.5 44h27l-1.5 12a4 4 0 0 1-4 3.5H24a4 4 0 0 1-4-3.5z", fill: "#c68b59" }),
+		// viền ly
+		h("path", {
+			key: 4,
+			d: "M16 24h32l-4 32a4 4 0 0 1-4 3.5H24a4 4 0 0 1-4-3.5z",
+			fill: "none",
+			stroke: "#6b4a3a",
+			strokeWidth: 2,
+			strokeLinejoin: "round",
+		}),
+		// nắp ly
+		h("rect", { key: 5, x: 13, y: 19, width: 38, height: 6, rx: 3, fill: "#2b1a12" }),
+		// trân châu
+		h("circle", { key: 6, cx: 26, cy: 53, r: 2.3, fill: "#3b2417" }),
+		h("circle", { key: 7, cx: 32, cy: 50.5, r: 2.3, fill: "#3b2417" }),
+		h("circle", { key: 8, cx: 38, cy: 53, r: 2.3, fill: "#3b2417" }),
+		h("circle", { key: 9, cx: 32, cy: 56, r: 2.3, fill: "#3b2417" }),
+		// mắt, miệng, má hồng
+		h("circle", { key: 10, cx: 27, cy: 32, r: 2, fill: "#2a1a12" }),
+		h("circle", { key: 11, cx: 37, cy: 32, r: 2, fill: "#2a1a12" }),
+		h("path", { key: 12, d: "M28.5 37q3.5 3.5 7 0", fill: "none", stroke: "#2a1a12", strokeWidth: 1.8, strokeLinecap: "round" }),
+		h("circle", { key: 13, cx: 23, cy: 36, r: 2.2, fill: "#f9a8b8", opacity: 0.8 }),
+		h("circle", { key: 14, cx: 41, cy: 36, r: 2.2, fill: "#f9a8b8", opacity: 0.8 })
+	);
+
+const MAX_SUGGESTIONS = 6; // số gợi ý tối đa trong bảng tìm kiếm
+
+// Ảnh đại diện của người dùng; không có ảnh hoặc ảnh lỗi thì hiện chữ cái đầu của tên
+function Avatar(props: { name: string; image?: string }): React.ReactElement {
+	const [failed, setFailed] = useState<boolean>(false);
+	const initial = (props.name || "?").trim().charAt(0).toUpperCase();
+
+	return props.image && !failed
+		? h("img", { className: "user-avatar", src: props.image, alt: "", onError: () => setFailed(true) })
+		: h("span", { className: "user-avatar user-avatar-fallback", "aria-hidden": true }, initial);
+}
+
+// Ô tìm kiếm: gõ từ khóa thì hiện bảng nhỏ bên dưới với ảnh và tên sản phẩm, không có thì báo "Không tìm thấy kết quả"
+function SearchBox(props: {
+	keyword: string;
+	products: Product[];
+	ready: boolean;
+	onKeywordChange: (value: string) => void;
+	onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+	onPick: (product: Product) => void;
+}): React.ReactElement {
+	const { keyword, products, ready, onKeywordChange, onSubmit, onPick } = props;
+	const [open, setOpen] = useState<boolean>(false);
+	const [active, setActive] = useState<number>(-1);
+	const wrapRef = useRef<HTMLDivElement>(null);
+	const listId = useId();
+
+	const query = normalizeText(keyword);
+	const matches = useMemo(
+		() => (query ? products.filter((p) => normalizeText(p.name).includes(query)).slice(0, MAX_SUGGESTIONS) : []),
+		[products, query]
+	);
+
+	const showPanel = open && query !== "";
+	const hasList = showPanel && ready && matches.length > 0;
+
+	// Bấm ra ngoài ô tìm kiếm thì đóng bảng gợi ý
+	useEffect(() => {
+		const onPointerDown = (e: PointerEvent) => {
+			if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+				setOpen(false);
+				setActive(-1);
+			}
+		};
+
+		document.addEventListener("pointerdown", onPointerDown);
+		return () => document.removeEventListener("pointerdown", onPointerDown);
+	}, []);
+
+	const pick = (product: Product) => {
+		setOpen(false);
+		setActive(-1);
+		onPick(product);
+	};
+
+	// Phím mũi tên chọn gợi ý, Enter mở gợi ý đang chọn, Esc đóng bảng
+	const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+		if ((e.key === "ArrowDown" || e.key === "ArrowUp") && matches.length > 0) {
+			e.preventDefault();
+			setOpen(true);
+
+			const step = e.key === "ArrowDown" ? 1 : -1;
+			setActive((current) =>
+				current === -1 ? (step === 1 ? 0 : matches.length - 1) : (current + step + matches.length) % matches.length
+			);
+		} else if (e.key === "Enter" && hasList && active >= 0) {
+			e.preventDefault();
+			pick(matches[active]);
+		} else if (e.key === "Escape" && showPanel) {
+			e.stopPropagation();
+			setOpen(false);
+			setActive(-1);
+		}
+	};
+
+	let panel: React.ReactNode = null;
+
+	if (showPanel) {
+		if (!ready) {
+			panel = h("p", { className: "search-empty", role: "status" }, "Đang tải sản phẩm...");
+		} else if (matches.length === 0) {
+			panel = h("p", { className: "search-empty", role: "status" }, "Không tìm thấy kết quả");
+		} else {
+			panel = h(
+				React.Fragment,
+				null,
+				h(
+					"ul",
+					{ id: listId, className: "search-list", role: "listbox", "aria-label": "Gợi ý sản phẩm" },
+					...matches.map((product, index) =>
+						h(
+							"li",
+							{
+								key: product.id,
+								id: `${listId}-${index}`,
+								className: index === active ? "search-item active" : "search-item",
+								role: "option",
+								"aria-selected": index === active,
+								onMouseEnter: () => setActive(index),
+								onClick: () => pick(product),
+							},
+							h("img", { className: "search-thumb", src: product.image, alt: "" }),
+							h("span", { className: "search-name" }, product.name)
+						)
+					)
+				),
+				h("p", { className: "search-foot" }, "Nhấn Enter để xem tất cả kết quả")
+			);
+		}
+	}
+
+	return h(
+		"div",
+		{ ref: wrapRef, className: "search-wrap" },
+		h(
+			"form",
+			{
+				className: "search-form",
+				role: "search",
+				onSubmit: (e: React.FormEvent<HTMLFormElement>) => {
+					setOpen(false);
+					setActive(-1);
+					onSubmit(e);
+				},
+			},
+			h("input", {
+				type: "search",
+				placeholder: "Tìm kiếm sản phẩm...",
+				"aria-label": "Tìm kiếm sản phẩm",
+				role: "combobox",
+				"aria-expanded": hasList,
+				"aria-controls": hasList ? listId : undefined,
+				"aria-autocomplete": "list",
+				"aria-activedescendant": hasList && active >= 0 ? `${listId}-${active}` : undefined,
+				autoComplete: "off",
+				value: keyword,
+				onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+					onKeywordChange(e.target.value);
+					setOpen(true);
+					setActive(-1);
+				},
+				onFocus: () => setOpen(true),
+				onKeyDown: handleKeyDown,
+			}),
+			h("button", { type: "submit", "aria-label": "Tìm kiếm" }, h(NavSearchIcon))
+		),
+		showPanel ? h("div", { className: "search-panel" }, panel) : null
+	);
+}
+
+function Header(props: {
+	user: StoredUser | null;
+	cartCount: number;
+	keyword: string;
+	products: Product[];
+	productsReady: boolean;
+	onKeywordChange: (value: string) => void;
+	onSearch: (e: React.FormEvent<HTMLFormElement>) => void;
+	onPickProduct: (product: Product) => void;
+	onProtectedClick: (e: React.MouseEvent<HTMLElement>) => void;
+	onGoHome: () => void;
+	onGoCart: () => void;
+	onUserClick: () => void;
+	onLogout: () => void;
+}): React.ReactElement {
+	const {
+		user,
+		cartCount,
+		keyword,
+		products,
+		productsReady,
+		onKeywordChange,
+		onSearch,
+		onPickProduct,
+		onProtectedClick,
+		onGoHome,
+		onGoCart,
+		onUserClick,
+		onLogout,
+	} = props;
+
+	return h(
+		"header",
+		{ className: "home-header" },
+		h(
+			"div",
+			{ className: "header-inner" },
+
+			// Tên shop kèm nhân vật ly trà sữa
+			h(
+				"button",
+				{ className: "shop-name", type: "button", "aria-label": "Eyyo Shop, về trang chủ", onClick: onGoHome },
+				h("span", { className: "shop-mark" }, h(NavMascot)),
+				h("span", null, "Eyyo ", h("span", { className: "shop-name-light" }, "Shop"))
+			),
+
+			// Menu: Sản Phẩm, Liên Hệ, Thực Đơn (khách bấm vào sẽ được yêu cầu đăng nhập)
+			h(
+				"nav",
+				{ className: "main-nav", "aria-label": "Điều hướng chính" },
+				...NAV_ITEMS.map((item) =>
+					h(
+						NavLink,
+						{
+							key: item.to,
+							to: item.to,
+							onClick: onProtectedClick,
+							className: ({ isActive }: { isActive: boolean }) => (isActive ? "nav-link active" : "nav-link"),
+						},
+						h("span", { className: "roll" }, h("span", null, item.label), h("span", { "aria-hidden": true }, item.label))
+					)
+				)
+			),
+
+			// Thanh tìm kiếm có bảng gợi ý
+			h(SearchBox, {
+				keyword,
+				products,
+				ready: productsReady,
+				onKeywordChange,
+				onSubmit: onSearch,
+				onPick: onPickProduct,
+			}),
+
+			h(
+				"div",
+				{ className: "header-actions" },
+
+				// Giỏ hàng
+				h(
+					"button",
+					{ className: "action-btn", type: "button", "aria-label": "Giỏ hàng", title: "Giỏ hàng", onClick: onGoCart },
+					h(NavCartIcon),
+					cartCount > 0 ? h("span", { className: "cart-badge" }, cartCount) : null
+				),
+
+				// Hộp thư thông báo (chỉ khi đã đăng nhập)
+				user ? h(NotificationBell, null) : null,
+
+				// Người dùng: đã đăng nhập thì hiện ảnh đại diện + tên, chưa thì là nút Đăng nhập
+				user
+					? h(
+						  "button",
+						  { className: "action-btn", type: "button", title: "Trang cá nhân", "aria-label": `Trang cá nhân của ${user.name}`, onClick: onUserClick },
+						  h(Avatar, { key: user.image ?? "no-image", name: user.name, image: user.image }),
+						  h("span", { className: "user-name" }, user.name)
+					  )
+					: h(
+						  "button",
+						  { className: "action-btn", type: "button", "aria-label": "Đăng nhập", title: "Đăng nhập", onClick: onUserClick },
+						  h(NavUserIcon),
+						  h("span", { className: "user-name" }, "Đăng nhập")
+					  ),
+
+				// Thoát (chỉ khi đã đăng nhập)
+				user
+					? h(
+						  "button",
+						  { className: "action-btn logout-btn", type: "button", "aria-label": "Đăng xuất", title: "Đăng xuất", onClick: onLogout },
+						  h(NavLogoutIcon)
+					  )
+					: null
+			)
+		)
+	);
+}
+
+function Footer(props: { onGoHome: () => void }): React.ReactElement {
+	return h(
+		"footer",
+		{ className: "home-footer" },
+		h(
+			"div",
+			{ className: "footer-inner" },
+
+			h(
+				"div",
+				null,
+				h("h3", null, "Eyyo Shop"),
+				h("p", null, "Cà phê và trà thơm ngon, giá tốt, giao hàng nhanh chóng đến tận nơi.")
+			),
+
+			h(
+				"div",
+				null,
+				h("h3", null, "Liên kết"),
+				h(
+					"ul",
+					{ className: "footer-links" },
+					h("li", null, h("button", { type: "button", onClick: props.onGoHome }, "Trang chủ")),
+					h("li", null, h("button", { type: "button" }, "Sản phẩm")),
+					h("li", null, h("button", { type: "button" }, "Chính sách đổi trả"))
+				)
+			),
+
+			h(
+				"div",
+				null,
+				h("h3", null, "Liên hệ"),
+				h("p", null, "Địa chỉ: TP. Hồ Chí Minh"),
+				h("p", null, "Email: support@eyyoshop.vn"),
+				h("p", null, "Hotline: 0123 456 789")
+			)
+		),
+
+		// Chữ khổng lồ làm điểm nhấn, một phần chìm sau dòng bản quyền
+		h("p", { className: "footer-big", "aria-hidden": true }, "Eyyo"),
+		h("div", { className: "footer-bottom" }, `© ${new Date().getFullYear()} Eyyo Shop. Bảo lưu mọi quyền.`)
+	);
+}
+
+// Thông báo nhỏ ở trên cùng màn hình hỏi xác nhận đăng xuất
+function LogoutConfirm(props: { onConfirm: () => void; onCancel: () => void }): React.ReactElement {
+	const cancelRef = useRef<HTMLButtonElement>(null);
+
+	// Mặc định focus vào "Không" để tránh lỡ tay bấm Enter là đăng xuất
+	useEffect(() => {
+		cancelRef.current?.focus();
+	}, []);
+
+	return h(
+		"div",
+		{ className: "logout-confirm", role: "alertdialog", "aria-labelledby": "logout-confirm-text" },
+		h("p", { id: "logout-confirm-text", className: "logout-confirm-text" }, "Bạn có muốn đăng xuất khỏi trang web không?"),
+		h(
+			"div",
+			{ className: "logout-confirm-actions" },
+			h("button", { className: "confirm-yes", type: "button", onClick: props.onConfirm }, "Có"),
+			h("button", { className: "confirm-no", type: "button", ref: cancelRef, onClick: props.onCancel }, "Không")
+		)
+	);
+}
+
+const styles = `@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;900&display=swap');
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #fbf5ec;
+}
+
+.home-page {
+  --cream: #fbf5ec;
+  --cream-2: #f3e8d8;
+  --milk: #fffaf2;
+  --espresso: #2b1a12;
+  --roast: #4a2c1d;
+  --caramel: #c9814a;
+  --caramel-dark: #a8642f;
+  --matcha: #2f6f4f;
+  --matcha-dark: #1f4d37;
+  --matcha-light: #e4efe0;
+  --muted: #7a6a5e;
+  --serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--cream);
+  color: var(--espresso);
+  font-family: var(--sans);
+}
+
+.home-page a:focus-visible,
+.home-page button:focus-visible {
+  outline: 2px solid var(--caramel-dark);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* ===== Header ===== */
+.home-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(251, 245, 236, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(43, 26, 18, 0.08);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 12px 24px;
+}
+
+.shop-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--espresso);
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shop-mark svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.shop-name:hover .shop-mark svg {
+  transform: rotate(-12deg) scale(1.1);
+}
+
+.shop-name-light {
+  color: var(--caramel-dark);
+  font-weight: 700;
+}
+
+.main-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--espresso);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background 0.3s, color 0.3s;
+}
+
+.nav-link.active {
+  background: var(--espresso);
+  color: var(--cream);
+}
+
+.roll {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.roll > span {
+  display: block;
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.roll > span + span {
+  position: absolute;
+  inset: 0;
+  transform: translateY(100%);
+}
+
+@media (hover: hover) {
+  .nav-link:not(.active):hover {
+    background: var(--cream-2);
+  }
+
+  .nav-link:hover .roll > span:first-child {
+    transform: translateY(-100%);
+  }
+
+  .nav-link:hover .roll > span + span {
+    transform: translateY(0);
+  }
+}
+
+.search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.search-form {
+  display: flex;
+  border: 1.5px solid rgba(43, 26, 18, 0.15);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--milk);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.search-form:focus-within {
+  border-color: var(--caramel);
+  box-shadow: 0 0 0 4px rgba(201, 129, 74, 0.18);
+}
+
+.search-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 18px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--espresso);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+.search-form input::placeholder {
+  color: var(--muted);
+}
+
+.search-form button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  border: none;
+  background: var(--espresso);
+  color: var(--cream);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.search-form button:hover {
+  background: var(--caramel-dark);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.action-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--espresso);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.action-btn:hover {
+  background: var(--cream-2);
+}
+
+.logout-btn:hover {
+  background: #fbe3df;
+  color: #b3291b;
+}
+
+.user-name {
+  max-width: 140px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cart-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--caramel-dark);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* ===== Bảng gợi ý tìm kiếm ===== */
+.search-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 380px;
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid rgba(43, 26, 18, 0.08);
+  border-radius: 18px;
+  background: var(--milk);
+  box-shadow: 0 20px 40px -12px rgba(43, 26, 18, 0.35);
+  animation: panel-in 0.18s ease-out;
+}
+
+@keyframes panel-in {
+  from {
+	opacity: 0;
+	transform: translateY(-6px);
+  }
+  to {
+	opacity: 1;
+	transform: none;
+  }
+}
+
+.search-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.search-item.active {
+  background: var(--cream-2);
+}
+
+.search-thumb {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--cream-2);
+  object-fit: cover;
+}
+
+.search-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-empty {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--muted);
+  font-size: 14.5px;
+  text-align: center;
+}
+
+.search-foot {
+  margin: 4px 0 0;
+  padding: 8px 8px 4px;
+  border-top: 1px solid rgba(43, 26, 18, 0.08);
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* ===== Ảnh đại diện + thông báo cần đăng nhập ===== */
+.user-avatar {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--caramel);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-avatar-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--caramel);
+  color: var(--espresso);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ===== Tiêu đề từng khu vực ===== */
+.search-head {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 56px 24px 0;
+}
+
+
+	/* ===== Thông báo xác nhận đăng xuất ===== */
+	.logout-confirm {
+		position: fixed;
+		top: 16px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		width: max-content;
+		max-width: calc(100vw - 32px);
+		padding: 14px 18px;
+		border-radius: 12px;
+		background: #2b1a12;
+		color: #fff;
+		box-shadow: 0 10px 30px rgba(43, 26, 18, 0.4);
+		animation: confirm-drop 0.25s ease-out;
+	}
+
+	@keyframes confirm-drop {
+		from {
+			opacity: 0;
+			transform: translate(-50%, -16px);
+		}
+		to {
+			opacity: 1;
+			transform: translate(-50%, 0);
+		}
+	}
+
+	.logout-confirm-text {
+		margin: 0;
+		font-size: 15px;
+	}
+
+	.logout-confirm-actions {
+		display: flex;
+		gap: 8px;
+		flex-shrink: 0;
+	}
+
+	.confirm-yes,
+	.confirm-no {
+		padding: 8px 18px;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		font-size: 14px;
+		cursor: pointer;
+		transition: background 0.2s;
+	}
+
+	.confirm-yes {
+		background: #e53935;
+		color: #fff;
+	}
+
+	.confirm-yes:hover {
+		background: #c62828;
+	}
+
+	.confirm-no {
+		background: transparent;
+		color: #fff;
+		border-color: rgba(255, 255, 255, 0.5);
+	}
+
+	.confirm-no:hover {
+		background: rgba(255, 255, 255, 0.12);
+	}
+
+	.logout-confirm button:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 2px;
+	}
+
+	@media (max-width: 520px) {
+		.logout-confirm {
+			flex-direction: column;
+			align-items: stretch;
+			text-align: center;
+		}
+
+		.logout-confirm-actions {
+			justify-content: center;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.logout-confirm,
+		.chat-panel {
+			animation: none;
+		}
+
+		.chat-toggle {
+			transition: none;
+		}
+	}
+
+
+/* ===== Footer ===== */
+.home-footer {
+  position: relative;
+  overflow: hidden;
+  background: var(--espresso);
+  color: #d9cbbd;
+}
+
+.footer-inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 40px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 72px 24px 32px;
+}
+
+.footer-inner h3 {
+  margin: 0 0 16px;
+  color: #fff;
+  font-family: var(--serif);
+  font-size: 18px;
+}
+
+.footer-inner p {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+.footer-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-links li {
+  margin-bottom: 8px;
+}
+
+.footer-links button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #d9cbbd;
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.footer-links button:hover {
+  color: var(--caramel);
+  text-decoration: underline;
+}
+
+.home-page .home-footer a:focus-visible,
+.home-page .home-footer button:focus-visible {
+  outline-color: var(--caramel);
+}
+
+.footer-big {
+  position: relative;
+  z-index: 0;
+  margin: 0 0 -0.12em;
+  color: transparent;
+  font-family: var(--serif);
+  font-size: clamp(90px, 24vw, 340px);
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-text-stroke: 1.5px rgba(201, 129, 74, 0.6);
+}
+
+.footer-bottom {
+  position: relative;
+  z-index: 1;
+  padding: 16px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--espresso);
+  color: #b6a695;
+  font-size: 13px;
+  text-align: center;
+}
   * {
     box-sizing: border-box;
   }
@@ -466,63 +1518,6 @@ const styles = `
   .pf-page input:focus-visible {
     outline: 2px solid #a8642f;
     outline-offset: 2px;
-  }
-
-  /* ----- Thanh trên cùng ----- */
-  .pf-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 18px 0;
-  }
-
-  .pf-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: #2b1a12;
-    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
-    font-size: 24px;
-    font-weight: 900;
-    cursor: pointer;
-  }
-
-  .pf-brand svg {
-    display: block;
-    width: 38px;
-    height: 38px;
-    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .pf-brand:hover svg {
-    transform: rotate(-12deg) scale(1.1);
-  }
-
-  .pf-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 18px;
-    border: 1.5px solid rgba(43, 26, 18, 0.3);
-    border-radius: 999px;
-    background: transparent;
-    color: #2b1a12;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
-  }
-
-  .pf-back:hover {
-    background: #2b1a12;
-    color: #fbf5ec;
   }
 
   .pf-main {
@@ -1995,6 +2990,53 @@ const styles = `
       transform: none;
     }
   }
+
+/* ===== Ghép header / footer vào trang Profile ===== */
+.pf-page {
+  flex: 1;
+  min-height: 0;
+  padding-top: 24px;
+}
+
+@media (max-width: 900px) {
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .shop-name {
+    order: 1;
+    flex: 1;
+    text-align: left;
+  }
+
+  .header-actions {
+    order: 2;
+  }
+
+  .main-nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+    overflow-x: auto;
+  }
+
+  .search-wrap {
+    order: 4;
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .user-name {
+    display: none;
+  }
+
+  .footer-inner {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 56px 20px 24px;
+  }
+}
 `;
 
 /* ========== Các thành phần nhỏ ========== */
@@ -2967,6 +4009,58 @@ export default function Profile(): React.ReactElement | null {
     setUser((current) => (current ? { ...current, addresses } : current));
   };
 
+  // Dữ liệu cho header: tìm kiếm, giỏ hàng, hộp xác nhận đăng xuất
+  const [keyword, setKeyword] = useState<string>("");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsReady, setProductsReady] = useState<boolean>(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
+  const cartCount = getCartCount();
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch(`${API_URL}/api/products`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : []))
+      .then((list: Product[]) => {
+        setProducts(list);
+        setProductsReady(true);
+      })
+      .catch((error) => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          setProductsReady(true);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  // Nhấn Esc để đóng hộp xác nhận đăng xuất
+  useEffect(() => {
+    if (!showLogoutConfirm) {
+      return;
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowLogoutConfirm(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showLogoutConfirm]);
+
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const q = keyword.trim();
+    navigate(q ? `/product?search=${encodeURIComponent(q)}` : "/product");
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem("user");
+    navigate("/login", { replace: true });
+  };
+
   if (!user) {
     return null;
   }
@@ -2979,15 +4073,26 @@ export default function Profile(): React.ReactElement | null {
     h("style", null, styles),
     h(
       "div",
-      { className: "pf-page" },
+      { className: "home-page" },
+      h(Header, {
+        user,
+        cartCount,
+        keyword,
+        products,
+        productsReady,
+        onKeywordChange: setKeyword,
+        onSearch: handleSearch,
+        onPickProduct: (picked: Product) => navigate(`/product/${picked.id}`),
+        onProtectedClick: () => undefined,
+        onGoHome: () => navigate("/home"),
+        onGoCart: () => navigate("/cart"),
+        onUserClick: () => window.scrollTo({ top: 0 }),
+        onLogout: () => setShowLogoutConfirm(true),
+      }),
 
-      // Thanh trên cùng
       h(
-        "header",
-        { className: "pf-top" },
-        h("button", { className: "pf-brand", type: "button", "aria-label": "Eyyo Shop, về trang chủ", onClick: () => navigate("/home") }, PfMascot(), h("span", null, "Eyyo Shop")),
-        h("button", { className: "pf-back", type: "button", onClick: () => navigate("/home") }, ArrowLeftIcon(), "Về trang chủ")
-      ),
+        "div",
+        { className: "pf-page" },
 
       h(
         "main",
@@ -3060,6 +4165,11 @@ export default function Profile(): React.ReactElement | null {
           h(PasswordCard, { user, index: 4, onUpdated: handleUpdated })
         )
       )
+      ),
+
+      h(Footer, { onGoHome: () => navigate("/home") }),
+
+      showLogoutConfirm ? h(LogoutConfirm, { onConfirm: handleLogout, onCancel: () => setShowLogoutConfirm(false) }) : null
     )
   );
 }

@@ -1162,6 +1162,7 @@ function publicReview(data, review) {
     image: author ? author.image : undefined,
     rating: review.rating,
     comment: review.comment,
+    images: Array.isArray(review.images) ? review.images : [],
     createdAt: review.createdAt
   };
 }
@@ -1204,7 +1205,14 @@ app.get("/api/products/:id/reviews", (req, res) => {
   }
 });
 
-// Đăng đánh giá (số sao) kèm bình luận
+const MAX_REVIEW_IMAGES = 3;
+
+// Ảnh trong bình luận: ảnh nhỏ dạng data URL (trình duyệt đã thu nhỏ trước khi gửi)
+function isValidReviewImage(image) {
+  return isValidContactImage(image) && image.length <= 200000;
+}
+
+// Đăng đánh giá (số sao) kèm bình luận và tối đa 3 ảnh
 app.post("/api/products/:id/reviews", requireUser, (req, res) => {
   try {
     const data = readData();
@@ -1237,6 +1245,14 @@ app.post("/api/products/:id/reviews", requireUser, (req, res) => {
       });
     }
 
+    const images = req.body?.images ?? [];
+
+    if (!Array.isArray(images) || images.length > MAX_REVIEW_IMAGES || !images.every(isValidReviewImage)) {
+      return res.status(400).json({
+        message: `Ảnh không hợp lệ (tối đa ${MAX_REVIEW_IMAGES} ảnh)!`
+      });
+    }
+
     if (!Array.isArray(data.reviews)) {
       data.reviews = [];
     }
@@ -1249,6 +1265,10 @@ app.post("/api/products/:id/reviews", requireUser, (req, res) => {
       comment,
       createdAt: Date.now()
     };
+
+    if (images.length > 0) {
+      newReview.images = images;
+    }
 
     data.reviews.push(newReview);
     writeData(data);

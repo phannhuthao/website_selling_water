@@ -2323,6 +2323,160 @@ body {
     transform: none;
   }
 }
+
+/* ----- Lựa chọn còn thiếu ----- */
+.pd-option.invalid .pd-option-label {
+  color: #b3261e;
+}
+
+.pd-option.invalid .pd-choice span {
+  border-color: #d9776e;
+}
+
+/* ----- Ảnh trong bình luận ----- */
+.pd-file-input {
+  display: none;
+}
+
+.pd-attach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.pd-attach-item {
+  position: relative;
+  width: 84px;
+  height: 84px;
+}
+
+.pd-attach-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.pd-attach-item button {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pd-attach-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 1.5px dashed rgba(43, 26, 18, 0.35);
+  border-radius: 14px;
+  background: var(--milk);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.pd-attach-add:hover:not(:disabled) {
+  border-color: var(--caramel-dark);
+  color: var(--caramel-dark);
+}
+
+.pd-attach-plus {
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.pd-review-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pd-review-img {
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--cream-2);
+  cursor: zoom-in;
+  transition: border-color 0.2s;
+}
+
+.pd-review-img:hover {
+  border-color: var(--caramel);
+}
+
+.pd-review-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pd-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 12, 8, 0.86);
+}
+
+.pd-viewer img {
+  max-width: min(900px, 100%);
+  max-height: calc(100vh - 80px);
+  border-radius: 14px;
+  object-fit: contain;
+}
+
+.pd-viewer-close {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 250, 242, 0.95);
+  color: #2b1a12;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-page .pd-attach-add:focus-visible,
+.home-page .pd-attach-item button:focus-visible,
+.home-page .pd-review-img:focus-visible,
+.home-page .pd-viewer-close:focus-visible {
+  outline: 2px solid var(--caramel-dark);
+  outline-offset: 2px;
+}
 `;
 
 /* ========== Trang chi tiết sản phẩm ========== */
@@ -2334,6 +2488,7 @@ interface Review {
   image?: string;
   rating: number;
   comment: string;
+  images?: string[]; // ảnh người dùng đính kèm
   createdAt: number;
 }
 
@@ -2352,6 +2507,7 @@ const RATING_TEXT = ["Rất tệ", "Tệ", "Bình thường", "Tốt", "Tuyệt 
 const MAX_QUANTITY = 99;
 const MAX_COMMENT = 500;
 const REVIEWS_PER_VIEW = 5;
+const MAX_REVIEW_IMAGES = 3;
 
 // Gọi API (kèm id người dùng để server biết ai đang bình luận)
 async function api<T>(
@@ -2398,6 +2554,110 @@ function addToCartWithOptions(product: Product, options: { size: string; ice: st
 
   writeList("cart", cart);
   return cart.length;
+}
+
+// Thu nhỏ ảnh bình luận (tối đa 900px) và nén JPEG để gửi gọn lên server
+function fileToReviewImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Vui lòng chọn tệp ảnh!"));
+      return;
+    }
+
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error("Ảnh quá lớn, vui lòng chọn ảnh dưới 8 MB!"));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+
+      let maxSide = 900;
+      let quality = 0.8;
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          reject(new Error("Trình duyệt không xử lý được ảnh này!"));
+          return;
+        }
+
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        const data = canvas.toDataURL("image/jpeg", quality);
+
+        if (data.length <= 190000) {
+          resolve(data);
+          return;
+        }
+
+        maxSide = Math.round(maxSide * 0.8);
+        quality = Math.max(0.5, quality - 0.08);
+      }
+
+      reject(new Error("Không thu nhỏ được ảnh đủ nhẹ, vui lòng chọn ảnh khác!"));
+    };
+
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Không đọc được ảnh này!"));
+    };
+
+    image.src = objectUrl;
+  });
+}
+
+// Xem ảnh bình luận cỡ lớn: nhấn Esc hoặc bấm ra ngoài để đóng
+function ImageViewer(props: { src: string; onClose: () => void }): React.ReactElement {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onCloseRef.current();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus();
+    };
+  }, []);
+
+  return h(
+    "div",
+    {
+      className: "pd-viewer",
+      role: "dialog",
+      "aria-modal": true,
+      "aria-label": "Ảnh bình luận",
+      onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
+        if (e.target === e.currentTarget) {
+          props.onClose();
+        }
+      },
+    },
+    h("img", { src: props.src, alt: "Ảnh trong bình luận" }),
+    h("button", { ref: closeRef, className: "pd-viewer-close", type: "button", "aria-label": "Đóng ảnh", onClick: props.onClose }, "×")
+  );
 }
 
 function summaryOf(reviews: Review[]): ReviewSummary {
@@ -2484,12 +2744,13 @@ function ChoiceGroup(props: {
   options: string[];
   value: string;
   onChange: (value: string) => void;
+  invalid?: boolean;
 }): React.ReactElement {
-  const { label, name, options, value, onChange } = props;
+  const { label, name, options, value, onChange, invalid } = props;
 
   return h(
     "div",
-    { className: "pd-option", role: "radiogroup", "aria-label": label },
+    { className: invalid ? "pd-option invalid" : "pd-option", role: "radiogroup", "aria-label": label, "aria-invalid": invalid ? true : undefined },
     h("span", { className: "pd-option-label" }, label),
     h(
       "div",
@@ -2593,6 +2854,38 @@ function ReviewsSection(props: {
   const [error, setError] = useState<string>("");
   const [posting, setPosting] = useState<boolean>(false);
   const [visible, setVisible] = useState<number>(REVIEWS_PER_VIEW);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [processing, setProcessing] = useState<boolean>(false);
+  const [viewing, setViewing] = useState<string>("");
+  const photoRef = useRef<HTMLInputElement>(null);
+
+  // Chọn ảnh từ máy (tối đa 3 ảnh cho một bình luận)
+  const handlePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = Array.from(e.target.files ?? []);
+    e.target.value = "";
+
+    if (files.length === 0) {
+      return;
+    }
+
+    const room = MAX_REVIEW_IMAGES - photos.length;
+    setError(files.length > room ? `Mỗi bình luận chỉ đính kèm tối đa ${MAX_REVIEW_IMAGES} ảnh.` : "");
+    setProcessing(true);
+
+    try {
+      const added: string[] = [];
+
+      for (const file of files.slice(0, room)) {
+        added.push(await fileToReviewImage(file));
+      }
+
+      setPhotos((current) => [...current, ...added].slice(0, MAX_REVIEW_IMAGES));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không đọc được ảnh này!");
+    } finally {
+      setProcessing(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2636,7 +2929,7 @@ function ReviewsSection(props: {
     try {
       const result = await api<{ review: Review }>(`/api/products/${product.id}/reviews`, {
         method: "POST",
-        body: { rating, comment: text },
+        body: { rating, comment: text, images: photos },
       });
 
       const next = [result.review, ...reviews];
@@ -2644,6 +2937,7 @@ function ReviewsSection(props: {
       onSummary(summaryOf(next));
       setRating(0);
       setComment("");
+      setPhotos([]);
       onNotice("Đã đăng bình luận của bạn.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ!");
@@ -2690,12 +2984,35 @@ function ReviewsSection(props: {
         "aria-label": "Nội dung bình luận",
         onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setComment(e.target.value),
       }),
+      // Đính kèm ảnh
+      h(
+        "div",
+        { className: "pd-attach" },
+        h("input", { ref: photoRef, className: "pd-file-input", type: "file", accept: "image/*", multiple: true, tabIndex: -1, "aria-hidden": true, onChange: handlePhotos }),
+        ...photos.map((photo, i) =>
+          h(
+            "span",
+            { key: i, className: "pd-attach-item" },
+            h("img", { src: photo, alt: `Ảnh đính kèm ${i + 1}` }),
+            h("button", { type: "button", "aria-label": `Xóa ảnh ${i + 1}`, onClick: () => setPhotos((current) => current.filter((_, index) => index !== i)) }, "×")
+          )
+        ),
+        photos.length < MAX_REVIEW_IMAGES
+          ? h(
+              "button",
+              { className: "pd-attach-add", type: "button", disabled: processing, onClick: () => photoRef.current?.click() },
+              h("span", { className: "pd-attach-plus", "aria-hidden": true }, "+"),
+              processing ? "Đang xử lý..." : "Thêm ảnh"
+            )
+          : null,
+        h("span", { className: "pd-form-hint" }, `${photos.length}/${MAX_REVIEW_IMAGES} ảnh`)
+      ),
       error ? h("p", { className: "pd-form-error", role: "alert" }, error) : null,
       h(
         "div",
         { className: "pd-form-foot" },
         h("p", { className: "pd-form-hint" }, `${comment.length}/${MAX_COMMENT} ký tự`),
-        h("button", { className: "pd-post", type: "submit", disabled: posting }, posting ? "Đang đăng..." : "Đăng bình luận")
+        h("button", { className: "pd-post", type: "submit", disabled: posting || processing }, posting ? "Đang đăng..." : "Đăng bình luận")
       )
     ),
 
@@ -2722,7 +3039,20 @@ function ReviewsSection(props: {
                   StarRow({ value: review.rating, size: 15 }),
                   h("span", { className: "pd-review-date" }, formatReviewDate(review.createdAt))
                 ),
-                h("p", { className: "pd-review-text" }, review.comment)
+                h("p", { className: "pd-review-text" }, review.comment),
+                review.images && review.images.length > 0
+                  ? h(
+                      "div",
+                      { className: "pd-review-images" },
+                      ...review.images.map((photo, i) =>
+                        h(
+                          "button",
+                          { key: i, className: "pd-review-img", type: "button", "aria-label": `Xem ảnh ${i + 1} của ${review.name}`, onClick: () => setViewing(photo) },
+                          h("img", { src: photo, alt: "", loading: "lazy" })
+                        )
+                      )
+                    )
+                  : null
               )
             )
           )
@@ -2730,7 +3060,8 @@ function ReviewsSection(props: {
       : null,
     reviews.length > visible
       ? h("button", { className: "pd-more", type: "button", onClick: () => setVisible((count) => count + REVIEWS_PER_VIEW) }, `Xem thêm bình luận (${reviews.length - visible})`)
-      : null
+      : null,
+    viewing ? h(ImageViewer, { src: viewing, onClose: () => setViewing("") }) : null
   );
 }
 
@@ -2747,8 +3078,10 @@ function DetailBody(props: {
   const { product, products, user, favoriteIds, onToggleFavorite, onCartChange, onNotice } = props;
   const navigate = useNavigate();
 
-  const [size, setSize] = useState<string>("M");
-  const [ice, setIce] = useState<string>("Ít đá");
+  // Để trống, người dùng tự chọn kích cỡ và lượng đá
+  const [size, setSize] = useState<string>("");
+  const [ice, setIce] = useState<string>("");
+  const [optionError, setOptionError] = useState<boolean>(false); // đã bấm mua khi chưa chọn đủ
   const [quantity, setQuantity] = useState<number>(1);
   const [summary, setSummary] = useState<ReviewSummary>({ count: 0, average: 0 });
 
@@ -2761,12 +3094,25 @@ function DetailBody(props: {
     .filter((item) => item.id !== product.id && item.category.trim().toLowerCase() === product.category.trim().toLowerCase())
     .slice(0, 5);
 
+  // Những lựa chọn còn thiếu, ví dụ "kích cỡ và lượng đá"
+  const missing = [size ? "" : "kích cỡ", ice ? "" : "lượng đá"].filter(Boolean).join(" và ");
+
   const handleAdd = () => {
+    if (missing) {
+      setOptionError(true);
+      return;
+    }
+
     onCartChange(addToCartWithOptions(product, { size, ice, quantity }));
     onNotice(`Đã thêm ${quantity} × ${product.name} (size ${size}, ${ice}) vào giỏ hàng.`);
   };
 
   const handleBuy = () => {
+    if (missing) {
+      setOptionError(true);
+      return;
+    }
+
     onCartChange(addToCartWithOptions(product, { size, ice, quantity }));
     navigate("/cart");
   };
@@ -2810,8 +3156,8 @@ function DetailBody(props: {
         description ? h("p", { className: "pd-short" }, description) : null,
 
         // Các lựa chọn: size, lượng đá, số lượng
-        h(ChoiceGroup, { label: "Kích cỡ", name: "pd-size", options: SIZES, value: size, onChange: setSize }),
-        h(ChoiceGroup, { label: "Lượng đá", name: "pd-ice", options: ICE_OPTIONS, value: ice, onChange: setIce }),
+        h(ChoiceGroup, { label: "Kích cỡ", name: "pd-size", options: SIZES, value: size, onChange: setSize, invalid: optionError && !size }),
+        h(ChoiceGroup, { label: "Lượng đá", name: "pd-ice", options: ICE_OPTIONS, value: ice, onChange: setIce, invalid: optionError && !ice }),
         h(
           "div",
           { className: "pd-option" },
@@ -2840,10 +3186,13 @@ function DetailBody(props: {
                 PlusIcon()
               )
             ),
-            soldOut ? null : h("span", { className: "pd-stock" }, `Tối đa ${maxQuantity}`)
           )
         ),
         soldOut ? null : h("p", { className: "pd-subtotal" }, "Tạm tính: ", h("strong", null, formatVND(product.price * quantity))),
+
+        optionError && missing
+          ? h("p", { className: "pd-form-error", role: "alert" }, `Vui lòng chọn ${missing} trước khi đặt món.`)
+          : null,
 
         // Nút Thêm vào giỏ hàng, Mua ngay, Yêu thích
         h(
