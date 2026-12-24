@@ -188,7 +188,19 @@
       "userId": 1,
       "rating": 5,
       "comment": "Ngon",
-      "createdAt": 1797673834338
+      "createdAt": 1797673834338,
+      "replies": [
+        {
+          "id": 1,
+          "userId": 3,
+          "text": "Hmmmmmm",
+          "createdAt": 1798104221121
+        }
+      ],
+      "likes": [],
+      "dislikes": [
+        3
+      ]
     },
     {
       "id": 2,

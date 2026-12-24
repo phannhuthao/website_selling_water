@@ -2477,9 +2477,144 @@ body {
   outline: 2px solid var(--caramel-dark);
   outline-offset: 2px;
 }
+
+/* ----- Ô nhập số lượng ----- */
+.pd-qty input {
+  width: 92px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--espresso);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pd-qty input:focus {
+  outline: none;
+  background: var(--cream-2);
+}
+
+/* ----- Thích, không thích, trả lời ----- */
+.pd-review-body {
+  flex: 1;
+}
+
+.pd-reacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pd-react {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid rgba(43, 26, 18, 0.15);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.pd-react:hover {
+  border-color: var(--caramel);
+  color: var(--caramel-dark);
+}
+
+.pd-react.like.active {
+  border-color: #2f6f4f;
+  background: #e4efe0;
+  color: #1f4d37;
+}
+
+.pd-react.dislike.active {
+  border-color: #b3261e;
+  background: #fbe3df;
+  color: #8f2418;
+}
+
+.pd-react.reply {
+  border-color: transparent;
+  background: transparent;
+  color: var(--caramel-dark);
+}
+
+.pd-react.reply:hover {
+  background: var(--cream-2);
+}
+
+.pd-replies {
+  margin: 14px 0 6px;
+  padding: 0 0 0 16px;
+  border-left: 3px solid var(--cream-2);
+  list-style: none;
+}
+
+.pd-reply {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+}
+
+.pd-avatar.small .user-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+.pd-mention {
+  color: var(--caramel-dark);
+}
+
+.pd-reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pd-reply-input {
+  min-height: 72px;
+}
+
+.pd-reply-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.home-page .pd-react:focus-visible {
+  outline: 2px solid var(--caramel-dark);
+  outline-offset: 2px;
+}
 `;
 
 /* ========== Trang chi tiết sản phẩm ========== */
+
+type Reaction = "like" | "dislike";
+
+interface Reply {
+  id: number;
+  userId: number;
+  name: string;
+  image?: string;
+  text: string;
+  createdAt: number;
+  replyTo?: string; // tên người được trả lời
+  likes: number;
+  dislikes: number;
+  myReaction: Reaction | null;
+}
 
 interface Review {
   id: number;
@@ -2490,6 +2625,10 @@ interface Review {
   comment: string;
   images?: string[]; // ảnh người dùng đính kèm
   createdAt: number;
+  likes: number;
+  dislikes: number;
+  myReaction: Reaction | null;
+  replies: Reply[];
 }
 
 interface ReviewsResponse {
@@ -2504,7 +2643,6 @@ type GalleryItem = { src: string; crop?: { x: number; y: number } };
 const SIZES = ["S", "M", "L", "XL"];
 const ICE_OPTIONS = ["Không đá", "Ít đá", "Nhiều đá"];
 const RATING_TEXT = ["Rất tệ", "Tệ", "Bình thường", "Tốt", "Tuyệt vời"];
-const MAX_QUANTITY = 99;
 const MAX_COMMENT = 500;
 const REVIEWS_PER_VIEW = 5;
 const MAX_REVIEW_IMAGES = 3;
@@ -2838,6 +2976,117 @@ function Gallery(props: { product: Product }): React.ReactElement {
   );
 }
 
+const ThumbIcon = (down: boolean) =>
+  h(
+    "svg",
+    {
+      width: 16,
+      height: 16,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 2,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": true,
+      style: down ? { transform: "rotate(180deg)" } : undefined,
+    },
+    h("path", { d: "M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" })
+  );
+
+// Hàng nút Thích, Không thích, Trả lời dưới mỗi bình luận và câu trả lời
+function ReactionBar(props: {
+  likes: number;
+  dislikes: number;
+  mine: Reaction | null;
+  name: string;
+  onReact: (type: Reaction) => void;
+  onReply: () => void;
+}): React.ReactElement {
+  const { likes, dislikes, mine, name, onReact, onReply } = props;
+
+  const button = (type: Reaction, count: number, label: string) =>
+    h(
+      "button",
+      {
+        className: mine === type ? `pd-react ${type} active` : `pd-react ${type}`,
+        type: "button",
+        title: label,
+        "aria-label": `${label} bình luận của ${name}, ${count} lượt`,
+        "aria-pressed": mine === type,
+        onClick: () => onReact(type),
+      },
+      ThumbIcon(type === "dislike"),
+      h("span", null, count)
+    );
+
+  return h(
+    "div",
+    { className: "pd-reacts" },
+    button("like", likes, "Thích"),
+    button("dislike", dislikes, "Không thích"),
+    h("button", { className: "pd-react reply", type: "button", onClick: onReply }, "Trả lời")
+  );
+}
+
+// Ô nhập câu trả lời
+function ReplyForm(props: {
+  replyingTo: string;
+  onSend: (text: string) => Promise<void>;
+  onCancel: () => void;
+}): React.ReactElement {
+  const { replyingTo, onSend, onCancel } = props;
+  const [text, setText] = useState<string>("");
+  const [sending, setSending] = useState<boolean>(false);
+  const [error, setError] = useState<string>("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const value = text.trim();
+
+    if (!value) {
+      setError("Vui lòng nhập nội dung trả lời!");
+      return;
+    }
+
+    setSending(true);
+    setError("");
+
+    try {
+      await onSend(value);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ!");
+      setSending(false);
+    }
+  };
+
+  return h(
+    "form",
+    { className: "pd-reply-form", noValidate: true, onSubmit: handleSubmit },
+    h("textarea", {
+      ref: inputRef,
+      className: "pd-textarea pd-reply-input",
+      value: text,
+      maxLength: MAX_COMMENT,
+      placeholder: `Trả lời ${replyingTo}...`,
+      "aria-label": `Trả lời ${replyingTo}`,
+      onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setText(e.target.value),
+    }),
+    error ? h("p", { className: "pd-form-error", role: "alert" }, error) : null,
+    h(
+      "div",
+      { className: "pd-reply-actions" },
+      h("button", { className: "pd-react reply", type: "button", onClick: onCancel }, "Hủy"),
+      h("button", { className: "pd-post", type: "submit", disabled: sending }, sending ? "Đang gửi..." : "Gửi")
+    )
+  );
+}
+
 // Đánh giá sao + bình luận: form đăng (avatar, tên, chọn sao, ô nhập chữ, nút đăng) và danh sách bình luận
 function ReviewsSection(props: {
   product: Product;
@@ -2858,6 +3107,42 @@ function ReviewsSection(props: {
   const [processing, setProcessing] = useState<boolean>(false);
   const [viewing, setViewing] = useState<string>("");
   const photoRef = useRef<HTMLInputElement>(null);
+
+  // Đang trả lời ai, ở bình luận nào; các bình luận đã mở hết câu trả lời
+  const [replyTarget, setReplyTarget] = useState<{ reviewId: number; userId: number; name: string } | null>(null);
+  const [openThreads, setOpenThreads] = useState<number[]>([]);
+
+  const replaceReview = (updated: Review) => {
+    setReviews((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+  };
+
+  const handleReact = async (reviewId: number, type: Reaction, replyId?: number) => {
+    try {
+      const result = await api<{ review: Review }>(`/api/products/${product.id}/reviews/${reviewId}/reaction`, {
+        method: "POST",
+        body: { type, replyId },
+      });
+      replaceReview(result.review);
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : "Không thể kết nối đến máy chủ!");
+    }
+  };
+
+  const handleReply = async (text: string) => {
+    if (!replyTarget) {
+      return;
+    }
+
+    const { reviewId, userId } = replyTarget;
+    const result = await api<{ review: Review }>(`/api/products/${product.id}/reviews/${reviewId}/replies`, {
+      method: "POST",
+      body: { text, replyToUserId: userId },
+    });
+
+    replaceReview(result.review);
+    setOpenThreads((list) => [...list, reviewId]);
+    setReplyTarget(null);
+  };
 
   // Chọn ảnh từ máy (tối đa 3 ảnh cho một bình luận)
   const handlePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3052,6 +3337,54 @@ function ReviewsSection(props: {
                         )
                       )
                     )
+                  : null,
+                h(ReactionBar, {
+                  likes: review.likes,
+                  dislikes: review.dislikes,
+                  mine: review.myReaction,
+                  name: review.name,
+                  onReact: (type: Reaction) => handleReact(review.id, type),
+                  onReply: () => setReplyTarget({ reviewId: review.id, userId: review.userId, name: review.name }),
+                }),
+
+                // Các câu trả lời (hiện 3 câu đầu, bấm để xem hết)
+                review.replies.length > 0
+                  ? h(
+                      "ul",
+                      { className: "pd-replies" },
+                      ...(openThreads.includes(review.id) ? review.replies : review.replies.slice(0, 3)).map((reply) =>
+                        h(
+                          "li",
+                          { key: reply.id, className: "pd-reply" },
+                          h("span", { className: "pd-avatar small" }, h(Avatar, { key: reply.image ?? "none", name: reply.name, image: reply.image })),
+                          h(
+                            "div",
+                            { className: "pd-review-body" },
+                            h(
+                              "div",
+                              { className: "pd-review-head" },
+                              h("span", { className: "pd-review-name" }, reply.name),
+                              h("span", { className: "pd-review-date" }, formatReviewDate(reply.createdAt))
+                            ),
+                            h("p", { className: "pd-review-text" }, reply.replyTo ? h("strong", { className: "pd-mention" }, `@${reply.replyTo} `) : null, reply.text),
+                            h(ReactionBar, {
+                              likes: reply.likes,
+                              dislikes: reply.dislikes,
+                              mine: reply.myReaction,
+                              name: reply.name,
+                              onReact: (type: Reaction) => handleReact(review.id, type, reply.id),
+                              onReply: () => setReplyTarget({ reviewId: review.id, userId: reply.userId, name: reply.name }),
+                            })
+                          )
+                        )
+                      )
+                    )
+                  : null,
+                review.replies.length > 3 && !openThreads.includes(review.id)
+                  ? h("button", { className: "pd-react reply", type: "button", onClick: () => setOpenThreads((list) => [...list, review.id]) }, `Xem thêm ${review.replies.length - 3} câu trả lời`)
+                  : null,
+                replyTarget && replyTarget.reviewId === review.id
+                  ? h(ReplyForm, { key: replyTarget.userId, replyingTo: replyTarget.name, onSend: handleReply, onCancel: () => setReplyTarget(null) })
                   : null
               )
             )
@@ -3082,11 +3415,12 @@ function DetailBody(props: {
   const [size, setSize] = useState<string>("");
   const [ice, setIce] = useState<string>("");
   const [optionError, setOptionError] = useState<boolean>(false); // đã bấm mua khi chưa chọn đủ
-  const [quantity, setQuantity] = useState<number>(1);
+  // Ô số lượng cho phép gõ trực tiếp nên lưu dạng chữ; rỗng hoặc 0 được tính là 1
+  const [quantityText, setQuantityText] = useState<string>("1");
+  const quantity = Math.max(1, Number(quantityText) || 1);
   const [summary, setSummary] = useState<ReviewSummary>({ count: 0, average: 0 });
 
   const soldOut = product.quantity <= 0;
-  const maxQuantity = Math.max(1, Math.min(product.quantity, MAX_QUANTITY));
   const isFavorite = favoriteIds.includes(product.id);
   const description = (product.description ?? "").trim();
 
@@ -3150,7 +3484,7 @@ function DetailBody(props: {
           summary.count > 0
             ? h("span", { className: "pd-meta-item" }, h("strong", null, summary.average.toFixed(1)), StarRow({ value: summary.average }), `${summary.count} đánh giá`)
             : h("span", null, "Chưa có đánh giá"),
-          h("span", null, soldOut ? "Hết hàng" : `Còn ${product.quantity} sản phẩm`)
+          soldOut ? h("span", null, "Hết hàng") : null
         ),
         h("div", { className: "pd-price-box" }, h("p", { className: "pd-price" }, formatVND(product.price))),
         description ? h("p", { className: "pd-short" }, description) : null,
@@ -3170,22 +3504,34 @@ function DetailBody(props: {
               { className: "pd-qty", role: "group", "aria-label": "Chọn số lượng" },
               h(
                 "button",
-                { type: "button", "aria-label": "Giảm số lượng", disabled: soldOut || quantity <= 1, onClick: () => setQuantity((n) => Math.max(1, n - 1)) },
+                { type: "button", "aria-label": "Giảm số lượng", disabled: soldOut || quantity <= 1, onClick: () => setQuantityText(String(Math.max(1, quantity - 1))) },
                 MinusIcon()
               ),
-              h("output", { "aria-live": "polite" }, soldOut ? 0 : quantity),
+              h("input", {
+                type: "text",
+                inputMode: "numeric",
+                autoComplete: "off",
+                "aria-label": "Số lượng",
+                maxLength: 9,
+                disabled: soldOut,
+                value: soldOut ? "0" : quantityText,
+                onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.target.select(),
+                // Chỉ nhận chữ số
+                onChange: (e: React.ChangeEvent<HTMLInputElement>) => setQuantityText(e.target.value.replace(/\D/g, "")),
+                // Rời ô mà để trống hoặc 0 thì trả về 1
+                onBlur: () => setQuantityText(String(quantity)),
+                onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+                  if (e.key === "Enter") {
+                    e.currentTarget.blur();
+                  }
+                },
+              }),
               h(
                 "button",
-                {
-                  type: "button",
-                  "aria-label": "Tăng số lượng",
-                  disabled: soldOut || quantity >= maxQuantity,
-                  title: quantity >= maxQuantity ? "Đã đạt số lượng tối đa" : undefined,
-                  onClick: () => setQuantity((n) => Math.min(maxQuantity, n + 1)),
-                },
+                { type: "button", "aria-label": "Tăng số lượng", disabled: soldOut, onClick: () => setQuantityText(String(Math.min(999999999, quantity + 1))) },
                 PlusIcon()
               )
-            ),
+            )
           )
         ),
         soldOut ? null : h("p", { className: "pd-subtotal" }, "Tạm tính: ", h("strong", null, formatVND(product.price * quantity))),
@@ -3227,9 +3573,7 @@ function DetailBody(props: {
         h("dt", null, "Danh mục"),
         h("dd", null, product.category),
         h("dt", null, "Kích cỡ"),
-        h("dd", null, SIZES.join(" · ")),
-        h("dt", null, "Tình trạng"),
-        h("dd", null, soldOut ? "Hết hàng" : `Còn ${product.quantity} sản phẩm`)
+        h("dd", null, SIZES.join(" · "))
       ),
       h("p", { className: "pd-desc" }, description || "Sản phẩm chưa có mô tả.")
     ),

@@ -1152,18 +1152,45 @@ app.get("/api/orders", requireUser, (req, res) => {
 
 // ===== Đánh giá và bình luận sản phẩm =====
 // Lưu trong data.json (mục "reviews"). Tên và ảnh người bình luận được lấy từ tài khoản tại thời điểm xem
-function publicReview(data, review) {
-  const author = data.user.find(user => user.id === review.userId);
+// Số lượt thích / không thích và lựa chọn của người đang xem (không lộ danh sách người bấm)
+function reactionInfo(item, viewerId) {
+  const likes = Array.isArray(item.likes) ? item.likes : [];
+  const dislikes = Array.isArray(item.dislikes) ? item.dislikes : [];
 
   return {
-    id: review.id,
-    userId: review.userId,
+    likes: likes.length,
+    dislikes: dislikes.length,
+    myReaction: likes.includes(viewerId) ? "like" : dislikes.includes(viewerId) ? "dislike" : null
+  };
+}
+
+function authorInfo(data, userId) {
+  const author = data.user.find(user => user.id === userId);
+
+  return {
+    userId,
     name: author ? author.name : "Người dùng đã xóa",
-    image: author ? author.image : undefined,
+    image: author ? author.image : undefined
+  };
+}
+
+function publicReview(data, review, viewerId) {
+  return {
+    id: review.id,
+    ...authorInfo(data, review.userId),
     rating: review.rating,
     comment: review.comment,
     images: Array.isArray(review.images) ? review.images : [],
-    createdAt: review.createdAt
+    createdAt: review.createdAt,
+    ...reactionInfo(review, viewerId),
+    replies: (Array.isArray(review.replies) ? review.replies : []).map(reply => ({
+      id: reply.id,
+      ...authorInfo(data, reply.userId),
+      text: reply.text,
+      createdAt: reply.createdAt,
+      replyTo: reply.replyToUserId ? authorInfo(data, reply.replyToUserId).name : undefined,
+      ...reactionInfo(reply, viewerId)
+    }))
   };
 }
 
@@ -1195,7 +1222,7 @@ app.get("/api/products/:id/reviews", (req, res) => {
 
     res.json({
       ...reviewSummary(reviews),
-      reviews: reviews.map(review => publicReview(data, review))
+      reviews: reviews.map(review => publicReview(data, review, Number(req.header("x-user-id"))))
     });
   } catch (error) {
     console.error(error);
@@ -1275,7 +1302,7 @@ app.post("/api/products/:id/reviews", requireUser, (req, res) => {
 
     res.status(201).json({
       message: "Đã đăng bình luận!",
-      review: publicReview(data, newReview)
+      review: publicReview(data, newReview, req.userId)
     });
   } catch (error) {
     console.error(error);
@@ -1569,6 +1596,121 @@ app.post("/api/notifications/:id/read", requireUser, (req, res) => {
 
     res.json({
       message: "Đã đánh dấu là đã đọc!"
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ!"
+    });
+  }
+});
+
+// Tìm bình luận theo id sản phẩm và id bình luận trên đường dẫn
+function findReview(data, params) {
+  return (Array.isArray(data.reviews) ? data.reviews : []).find(
+    item => item.id === Number(params.reviewId) && item.productId === Number(params.id)
+  );
+}
+
+// Trả lời một bình luận (hoặc trả lời một câu trả lời trong cùng bình luận đó)
+app.post("/api/products/:id/reviews/:reviewId/replies", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const review = findReview(data, req.params);
+
+    if (!review) {
+      return res.status(404).json({
+        message: "Không tìm thấy bình luận!"
+      });
+    }
+
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+
+    if (!text) {
+      return res.status(400).json({
+        message: "Vui lòng nhập nội dung trả lời!"
+      });
+    }
+
+    if (text.length > 500) {
+      return res.status(400).json({
+        message: "Câu trả lời tối đa 500 ký tự!"
+      });
+    }
+
+    if (!Array.isArray(review.replies)) {
+      review.replies = [];
+    }
+
+    const reply = {
+      id: review.replies.reduce((max, item) => Math.max(max, item.id), 0) + 1,
+      userId: req.userId,
+      text,
+      createdAt: Date.now()
+    };
+
+    // Trả lời một câu trả lời: nhớ tên người được nhắc tới
+    const replyToUserId = Number(req.body?.replyToUserId);
+
+    if (review.replies.some(item => item.userId === replyToUserId)) {
+      reply.replyToUserId = replyToUserId;
+    }
+
+    review.replies.push(reply);
+    writeData(data);
+
+    res.status(201).json({
+      message: "Đã gửi câu trả lời!",
+      review: publicReview(data, review, req.userId)
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Lỗi máy chủ khi trả lời bình luận!"
+    });
+  }
+});
+
+// Thích / không thích một bình luận hoặc câu trả lời. Bấm lại nút đang chọn thì bỏ chọn
+app.post("/api/products/:id/reviews/:reviewId/reaction", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const review = findReview(data, req.params);
+    const { type, replyId } = req.body ?? {};
+
+    if (type !== "like" && type !== "dislike") {
+      return res.status(400).json({
+        message: "Lựa chọn không hợp lệ!"
+      });
+    }
+
+    const target =
+      review && replyId !== undefined
+        ? (review.replies ?? []).find(item => item.id === Number(replyId))
+        : review;
+
+    if (!target) {
+      return res.status(404).json({
+        message: "Không tìm thấy bình luận!"
+      });
+    }
+
+    const likes = Array.isArray(target.likes) ? target.likes : [];
+    const dislikes = Array.isArray(target.dislikes) ? target.dislikes : [];
+    const chosen = type === "like" ? likes : dislikes;
+    const already = chosen.includes(req.userId);
+
+    target.likes = likes.filter(id => id !== req.userId);
+    target.dislikes = dislikes.filter(id => id !== req.userId);
+
+    if (!already) {
+      (type === "like" ? target.likes : target.dislikes).push(req.userId);
+    }
+
+    writeData(data);
+
+    res.json({
+      review: publicReview(data, review, req.userId)
     });
   } catch (error) {
     console.error(error);
