@@ -35,7 +35,10 @@ const routes: RouteObject[] = [
   path: "/contact",
   lazy: () => import("../page/user/contact").then((m) => ({ Component: m.default })),
   },
-  
+  {
+  path: "/cart",
+  lazy: () => import("../page/user/cart").then((m) => ({ Component: m.default })),
+  },
   {
   path: "/admin",
   lazy: () => import("../page/admin/admin").then((m) => ({ Component: m.default })),

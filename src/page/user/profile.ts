@@ -33,6 +33,8 @@ interface ProfileData extends StoredUser {
 }
 
 interface OrderItem {
+  size?: string;
+  ice?: string;
   productId?: number;
   name: string;
   image?: string;
@@ -3747,7 +3749,7 @@ function OrdersCard(props: { orders: Order[]; state: "loading" | "ready" | "erro
                   "li",
                   { key: `${order.id}-${i}`, className: "pf-order-item" },
                   item.image ? h("img", { className: "pf-order-thumb", src: item.image, alt: "", loading: "lazy" }) : h("span", { className: "pf-order-thumb" }),
-                  h("span", { className: "pf-order-name" }, item.name),
+                  h("span", { className: "pf-order-name" }, item.size ? `${item.name} (${item.size}, ${item.ice})` : item.name),
                   h("span", { className: "pf-order-qty" }, `x${item.quantity}`),
                   h("span", { className: "pf-order-price" }, vndFormatter.format(item.price * item.quantity))
                 )

@@ -1720,6 +1720,86 @@ app.post("/api/products/:id/reviews/:reviewId/reaction", requireUser, (req, res)
   }
 });
 
+// Đặt hàng: giá lấy từ data.json ở server, không tin giá do trình duyệt gửi lên
+const CUP_SIZES = ["S", "M", "L", "XL"];
+const ICE_LEVELS = ["Không đá", "Ít đá", "Nhiều đá"];
+
+app.post("/api/orders", requireUser, (req, res) => {
+  try {
+    const data = readData();
+    const user = data.user.find(item => item.id === req.userId);
+    const { items, addressId, note } = req.body ?? {};
+    const fail = message => res.status(400).json({ message });
+
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return fail("Giỏ hàng không hợp lệ!");
+    }
+
+    const address = (user.addresses ?? []).find(item => item.id === Number(addressId));
+
+    if (!address) {
+      return fail("Vui lòng chọn địa chỉ nhận hàng!");
+    }
+
+    const orderItems = [];
+
+    for (const item of items) {
+      const product = data.products.find(p => p.id === Number(item?.productId));
+      const quantity = Number(item?.quantity);
+
+      if (!product) {
+        return fail("Có sản phẩm không còn tồn tại, vui lòng xóa khỏi giỏ!");
+      }
+
+      if (product.quantity <= 0) {
+        return fail(`${product.name} đã hết hàng!`);
+      }
+
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999999999) {
+        return fail("Số lượng không hợp lệ!");
+      }
+
+      if (!CUP_SIZES.includes(item.size) || !ICE_LEVELS.includes(item.ice)) {
+        return fail("Vui lòng chọn kích cỡ và lượng đá!");
+      }
+
+      orderItems.push({
+        productId: product.id,
+        name: product.name,
+        image: product.image,
+        price: product.price,
+        quantity,
+        size: item.size,
+        ice: item.ice
+      });
+    }
+
+    if (!Array.isArray(data.orders)) {
+      data.orders = [];
+    }
+
+    const order = {
+      id: data.orders.reduce((max, item) => Math.max(max, item.id), 1000) + 1,
+      userId: req.userId,
+      createdAt: Date.now(),
+      status: "pending",
+      payment: "COD",
+      items: orderItems,
+      total: orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      address: { fullName: address.fullName, phone: address.phone, address: address.address },
+      note: typeof note === "string" ? note.trim().slice(0, 200) : ""
+    };
+
+    data.orders.push(order);
+    writeData(data);
+
+    res.status(201).json({ message: "Đặt hàng thành công!", order });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Lỗi máy chủ khi đặt hàng!" });
+  }
+});
+
 // Khởi chạy server
 app.listen(PORT, () => {
   console.log(`Server đang chạy tại http://localhost:${PORT}`);
